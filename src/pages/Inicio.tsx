@@ -9,7 +9,7 @@ export default function Inicio() {
   const usuario = useAuthStore((s) => s.usuario);
   const navigate = useNavigate();
   const disponiveis = modulosDoPerfil(usuario?.perfil);
-  const veMonitoramento = disponiveis.some((m) => m.id === 'monitoramento');
+  const veMonitoramento = disponiveis.some((m) => m.id === 'suporte');
   const primeiroNome = usuario?.nome.trim().split(/\s+/)[0];
 
   return (

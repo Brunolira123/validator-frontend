@@ -4,12 +4,16 @@ import type { VersoesAgenteResponse } from '../../types/api';
 
 export const CHAVE_VERSOES_AGENTE = ['monitor', 'agente', 'versoes'] as const;
 
-/** Versões publicadas do agente (ADMIN/DIRETORIA). O backend já guarda 10 min de cache do Docker Hub. */
-export function useVersoesAgente() {
+/**
+ * Versões publicadas do agente. Só ADMIN/DIRETORIA (o SUPORTE leva 403): quem chama passa `enabled`.
+ * O backend já guarda 10 min de cache do Docker Hub.
+ */
+export function useVersoesAgente(enabled = true) {
   return useQuery({
     queryKey: CHAVE_VERSOES_AGENTE,
     queryFn: monitorApi.versoesAgente,
     staleTime: 5 * 60_000,
+    enabled,
   });
 }
 

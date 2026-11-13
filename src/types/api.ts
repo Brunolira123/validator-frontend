@@ -386,7 +386,7 @@ export interface ClienteMonitoradoResponse {
   consistenciaAutomatica: boolean | null;
 }
 
-/** Verificações da última execução, se ela chegou hoje (fuso do servidor). */
+/** Resumo de uma execução: o `hoje` (se chegou hoje, fuso do servidor) e a `ultimaExecucao` (qualquer dia). */
 export interface HojeCliente {
   execucaoEm: string;
   ok: boolean;
@@ -403,7 +403,10 @@ export interface AmbienteResumo {
   erro: string | null;
   total: number;
   rodando: number;
+  /** Total de parados; nomesParados traz no máximo 5. */
   parados: number;
+  /** Em ordem alfabética, no máximo 5. */
+  nomesParados: string[];
 }
 
 export interface DesativacaoCliente {
@@ -424,6 +427,10 @@ export interface ClienteListaResponse extends ClienteMonitoradoResponse {
   updater: UpdaterAgente | null;
   /** null enquanto o cliente está ativo. */
   desativacao: DesativacaoCliente | null;
+  /** Última tentativa do vrip-updater; null se nunca houve. */
+  ultimaAtualizacao: UltimaAtualizacaoAgente | null;
+  /** Mesmo formato do hoje, mas da última execução de qualquer dia; null se o agente nunca enviou. */
+  ultimaExecucao: HojeCliente | null;
 }
 
 /** Filtros da lista; todos combinam (E), menos versaoBanco + semVersaoBanco, que valem como OU. */

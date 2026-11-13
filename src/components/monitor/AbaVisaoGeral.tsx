@@ -5,7 +5,7 @@ import { BadgeAtualizacao } from '../BadgeAtualizacao';
 import { resumoExecucao } from './textos';
 import { formatarDataHora, tempoDesde, verificacaoLabel } from '../../labels';
 import { situacaoAtualizacao } from '../../versaoAgente';
-import type { ClienteListaResponse, ExecucaoMonitor, SuporteClienteResponse } from '../../types/api';
+import type { ClienteListaResponse, ExecucaoMonitor } from '../../types/api';
 
 export type AbaCliente = 'visao' | 'verificacoes' | 'ambiente' | 'agente';
 
@@ -18,7 +18,7 @@ interface Alerta {
 }
 
 /** O que precisa de atenção agora, do mais grave para o menos. */
-function alertasAtuais(c: ClienteListaResponse, suporte: SuporteClienteResponse | undefined): Alerta[] {
+function alertasAtuais(c: ClienteListaResponse): Alerta[] {
   const alertas: Alerta[] = [];
   if (!c.ativo) return alertas;
   if (c.situacao === 'OFFLINE') {
@@ -39,13 +39,14 @@ function alertasAtuais(c: ClienteListaResponse, suporte: SuporteClienteResponse 
   if (c.ambiente && !c.ambiente.dockerDisponivel) {
     alertas.push({ texto: 'Docker indisponível no servidor', detalhe: c.ambiente.erro, aba: 'ambiente' });
   } else if (c.ambiente && c.ambiente.parados > 0) {
-    const nomes = suporte?.ambiente?.containers.filter((x) => !x.rodando).map((x) => x.nome);
-    alertas.push({ texto: `${c.ambiente.parados} container(s) parado(s)`, detalhe: nomes?.join(', '), aba: 'ambiente' });
+    const alem = c.ambiente.parados - c.ambiente.nomesParados.length;
+    const nomes = c.ambiente.nomesParados.join(', ') + (alem > 0 ? ` +${alem}` : '');
+    alertas.push({ texto: `${c.ambiente.parados} container(s) parado(s)`, detalhe: nomes, aba: 'ambiente' });
   }
-  if (suporte && situacaoAtualizacao(suporte) === 'FALHA') {
+  if (situacaoAtualizacao(c) === 'FALHA') {
     alertas.push({
-      texto: `Falha na atualização do agente para a ${suporte.versaoAlvoAgente}`,
-      detalhe: suporte.ultimaAtualizacao?.detalhe,
+      texto: `Falha na atualização do agente para a ${c.versaoAlvoAgente}`,
+      detalhe: c.ultimaAtualizacao?.detalhe,
       aba: 'agente',
     });
   }
@@ -88,15 +89,14 @@ function Linha({ rotulo, children }: { rotulo: string; children: ReactNode }) {
 
 interface Props {
   cliente: ClienteListaResponse;
-  suporte: SuporteClienteResponse | undefined;
   historico: ExecucaoMonitor[] | undefined;
   /** Sem a aba Agente (não é ADMIN/DIRETORIA), o alerta dela não vira link. */
   abas: AbaCliente[];
   onIrPara: (aba: AbaCliente) => void;
 }
 
-export function AbaVisaoGeral({ cliente: c, suporte, historico, abas, onIrPara }: Props) {
-  const alertas = alertasAtuais(c, suporte);
+export function AbaVisaoGeral({ cliente: c, historico, abas, onIrPara }: Props) {
+  const alertas = alertasAtuais(c);
   const falhasRecentes = historico?.filter((e) => !e.ok).slice(0, MAX_FALHAS_HISTORICO) ?? [];
   const { hoje, ambiente } = c;
 
@@ -219,9 +219,7 @@ export function AbaVisaoGeral({ cliente: c, suporte, historico, abas, onIrPara }
           <Linha rotulo="Versão">
             <span className="inline-flex flex-wrap items-center justify-end gap-2">
               <span className="tabular-nums">{c.versaoAgente ?? '—'}</span>
-              <BadgeAtualizacao
-                cliente={{ versaoAlvoAgente: c.versaoAlvoAgente, ultimaAtualizacao: suporte?.ultimaAtualizacao }}
-              />
+              <BadgeAtualizacao cliente={c} />
             </span>
           </Linha>
           <Linha rotulo="Último contato">{c.ultimoContato ? tempoDesde(c.ultimoContato) : 'nunca'}</Linha>

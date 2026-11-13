@@ -24,14 +24,15 @@ const todasAbas: { id: AbaCliente; label: string; soAdmin?: boolean }[] = [
 /** Lista com inativos: a página também abre clientes desativados. Mesma consulta para qualquer cliente (cache). */
 const FILTRO_TODOS = { inativos: true };
 
-export default function MonitoramentoCliente() {
+export default function SuporteCliente() {
   const { id } = useParams<{ id: string }>();
   const clienteId = Number(id);
   const valido = Number.isInteger(clienteId) && clienteId > 0;
   const isAdmin = useIsAdmin();
   const [params, setParams] = useSearchParams();
+  // A lista de onde veio (Monitoramento ou Containers, com os filtros); sem ela, o Monitoramento
   const { state } = useLocation() as { state: { lista?: string } | null };
-  const voltarPara = `/monitoramento${state?.lista ?? ''}`;
+  const voltarPara = state?.lista?.startsWith('/suporte/') ? state.lista : '/suporte/monitoramento';
 
   const abas = todasAbas.filter((a) => !a.soAdmin || isAdmin);
   const abaParam = params.get('aba');
@@ -63,11 +64,11 @@ export default function MonitoramentoCliente() {
     select: (lista) => lista.find((c) => c.id === clienteId),
   });
 
-  // Containers, updater e última atualização: só na lista do Suporte (só ativos)
+  // Lista completa de containers (a lista única só traz 5 nomes de parados): só ativos
   const { data: suporte, isLoading: carregandoSuporte } = useQuery({
     queryKey: ['monitor', 'suporte', 'clientes'],
     queryFn: monitorApi.suporteClientes,
-    enabled: valido,
+    enabled: valido && aba === 'ambiente',
     refetchInterval: 60_000,
     select: (lista) => lista.find((c) => c.id === clienteId),
   });
@@ -152,7 +153,6 @@ export default function MonitoramentoCliente() {
         {aba === 'visao' && (
           <AbaVisaoGeral
             cliente={item}
-            suporte={suporte}
             historico={historico}
             abas={abas.map((a) => a.id)}
             onIrPara={irPara}
@@ -161,7 +161,7 @@ export default function MonitoramentoCliente() {
         {aba === 'verificacoes' && <AbaVerificacoes detalhe={detalhe} historico={historico} />}
         {aba === 'ambiente' &&
           (carregandoSuporte ? <p className="text-neutral-500">Carregando...</p> : <AbaAmbiente cliente={suporte} />)}
-        {aba === 'agente' && isAdmin && <AbaAgente cliente={item} suporte={suporte} />}
+        {aba === 'agente' && isAdmin && <AbaAgente cliente={item} />}
       </div>
     </div>
   );

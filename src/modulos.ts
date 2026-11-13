@@ -1,4 +1,4 @@
-import { Activity, Briefcase, FolderKanban, LifeBuoy, TrendingUp, type LucideIcon } from 'lucide-react';
+import { Briefcase, FolderKanban, LifeBuoy, TrendingUp, type LucideIcon } from 'lucide-react';
 import type { Perfil } from './types/api';
 
 export interface Modulo {
@@ -28,22 +28,17 @@ export const modulos: Modulo[] = [
     ativo: true,
   },
   {
-    id: 'monitoramento',
-    label: 'Monitoramento',
-    descricao: 'Consistência e encerramento das lojas dos clientes',
-    icone: Activity,
-    rota: '/monitoramento',
-    perfis: ['ADMIN', 'SUPORTE', 'DIRETORIA'],
-    ativo: true,
-  },
-  {
     id: 'suporte',
     label: 'Suporte',
-    descricao: 'Ambiente e containers dos clientes',
+    descricao: 'Lojas, containers e agentes dos clientes',
     icone: LifeBuoy,
     rota: '/suporte',
     perfis: ['ADMIN', 'DIRETORIA', 'SUPORTE'],
     ativo: true,
+    submenu: [
+      { rota: '/suporte/monitoramento', label: 'Monitoramento' },
+      { rota: '/suporte/containers', label: 'Containers' },
+    ],
   },
   {
     id: 'diretoria',

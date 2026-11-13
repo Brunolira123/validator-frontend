@@ -12,16 +12,14 @@ import { AgenteVersaoBloco } from '../AgenteVersaoBloco';
 import { DesativarClienteModal } from './DesativarClienteModal';
 import { textoDesativacao } from './textos';
 import { toast } from '../../stores/toastStore';
-import type { ClienteListaResponse, SuporteClienteResponse, TokenAgenteResponse } from '../../types/api';
+import type { ClienteListaResponse, TokenAgenteResponse } from '../../types/api';
 
 interface Props {
   cliente: ClienteListaResponse;
-  /** Item da lista do Suporte (versão alvo, updater, última atualização). undefined se desativado. */
-  suporte: SuporteClienteResponse | undefined;
 }
 
 /** ADMIN/DIRETORIA: versão do agente, token e desativar/reativar (o backend também barra). */
-export function AbaAgente({ cliente, suporte }: Props) {
+export function AbaAgente({ cliente }: Props) {
   const queryClient = useQueryClient();
   const [confirmarToken, setConfirmarToken] = useState(false);
   const [desativarAberto, setDesativarAberto] = useState(false);
@@ -74,7 +72,7 @@ export function AbaAgente({ cliente, suporte }: Props) {
   return (
     <div className="space-y-4">
       <Card>
-        {suporte ? <AgenteVersaoBloco cliente={suporte} /> : <p className="text-sm text-neutral-500">Carregando...</p>}
+        <AgenteVersaoBloco cliente={cliente} />
       </Card>
 
       <Card>

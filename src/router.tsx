@@ -5,15 +5,16 @@ import Clientes from './pages/Clientes';
 import Prospeccao from './pages/Prospeccao';
 import Levantamentos from './pages/Levantamentos';
 import Relatorios from './pages/Relatorios';
-import Monitoramento from './pages/Monitoramento';
-import MonitoramentoCliente from './pages/MonitoramentoCliente';
+import SuporteMonitoramento from './pages/SuporteMonitoramento';
+import SuporteContainers from './pages/SuporteContainers';
+import SuporteCliente from './pages/SuporteCliente';
 import Usuarios from './pages/Usuarios';
 import NotFound from './pages/NotFound';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { Layout } from './components/Layout';
 import ClienteDetalhe from './pages/ClienteDetalhe';
 import LevantamentoDetalhe from './pages/LevantamentoDetalhe';
-import { RedirecionarComId } from './components/RedirecionarComId';
+import { Redirecionar, RedirecionarComId } from './components/RedirecionarComId';
 import { modulo } from './modulos';
 import Planejamentos from './pages/projetos/Planejamentos';
 import PlanejamentoDetalhe from './pages/projetos/PlanejamentoDetalhe';
@@ -24,7 +25,6 @@ import Feriados from './pages/projetos/Feriados';
 import { perfisEditores } from './projetos';
 
 const comercial = modulo('comercial');
-const monitoramento = modulo('monitoramento');
 const suporte = modulo('suporte');
 const projetos = modulo('projetos');
 
@@ -56,21 +56,24 @@ export const router = createBrowserRouter([
         ],
       },
       {
-        path: 'monitoramento',
-        element: <ProtectedRoute perfis={monitoramento.perfis} />,
-        children: [
-          { index: true, element: <Monitoramento /> },
-          { path: 'clientes/:id', element: <MonitoramentoCliente /> },
-        ],
-      },
-      {
         path: 'suporte',
         element: <ProtectedRoute perfis={suporte.perfis} />,
         children: [
-          // A lista do Suporte virou a lista única do Monitoramento, focada no ambiente
-          { index: true, element: <Navigate to="/monitoramento?foco=ambiente" replace /> },
-          { path: 'clientes', element: <Navigate to="/monitoramento?foco=ambiente" replace /> },
-          { path: 'clientes/:id', element: <RedirecionarComId para="/monitoramento/clientes" busca="?aba=ambiente" /> },
+          { index: true, element: <Navigate to="monitoramento" replace /> },
+          { path: 'monitoramento', element: <SuporteMonitoramento /> },
+          { path: 'containers', element: <SuporteContainers /> },
+          // Uma página por cliente, aberta das duas listas
+          { path: 'clientes/:id', element: <SuporteCliente /> },
+          { path: 'clientes', element: <Navigate to="/suporte/monitoramento" replace /> },
+        ],
+      },
+      {
+        // Módulo Monitoramento antigo: virou Suporte → Monitoramento
+        path: 'monitoramento',
+        element: <ProtectedRoute perfis={suporte.perfis} />,
+        children: [
+          { index: true, element: <Redirecionar para="/suporte/monitoramento" /> },
+          { path: 'clientes/:id', element: <RedirecionarComId para="/suporte/clientes" /> },
         ],
       },
       {

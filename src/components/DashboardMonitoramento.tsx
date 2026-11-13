@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, CircleCheck, TriangleAlert, Unplug, type LucideIcon } from 'lucide-react';
+import { ChevronRight, CircleCheck, TriangleAlert, Unplug } from 'lucide-react';
 import { monitorApi } from '../api/monitor';
 import { mensagemErro } from '../api/erro';
 import { Card } from './Card';
 import { ErrorAlert } from './ErrorAlert';
 import { SituacaoMonitorBadge } from './SituacaoMonitorBadge';
+import { Indicador as CardSituacao } from './monitor/Indicador';
 import { tempoDesde } from '../labels';
 import type { ClienteMonitoradoResponse, SituacaoMonitor } from '../types/api';
 
@@ -27,31 +28,6 @@ function detalheProblema(c: ClienteMonitoradoResponse) {
     return c.ultimoContato ? `Sem contato ${tempoDesde(c.ultimoContato)}` : 'Agente nunca se conectou';
   }
   return `${c.lojasComFalha} de ${c.totalLojas} loja(s)`;
-}
-
-interface CardSituacaoProps {
-  label: string;
-  valor: number;
-  icone: LucideIcon;
-  /** Cor do ícone e do fundo dele; com valor zero o card fica neutro. */
-  cor: { icone: string; fundo: string };
-  detalhe?: string;
-}
-
-function CardSituacao({ label, valor, icone: Icone, cor, detalhe }: CardSituacaoProps) {
-  const ativo = valor > 0;
-  return (
-    <div className="flex items-start gap-3 rounded-lg border border-neutral-200 p-3">
-      <div className={`p-2 rounded-lg shrink-0 ${ativo ? cor.fundo : 'bg-neutral-100'}`}>
-        <Icone size={18} aria-hidden="true" className={ativo ? cor.icone : 'text-neutral-400'} />
-      </div>
-      <div className="min-w-0">
-        <p className="text-xs font-medium text-neutral-600">{label}</p>
-        <p className="text-2xl font-semibold text-neutral-900 mt-0.5">{valor.toLocaleString('pt-BR')}</p>
-        {detalhe && <p className="text-xs text-neutral-500 mt-0.5">{detalhe}</p>}
-      </div>
-    </div>
-  );
 }
 
 export function DashboardMonitoramento() {
@@ -90,7 +66,7 @@ export function DashboardMonitoramento() {
         <h2 className="font-semibold text-neutral-900">Monitoramento</h2>
         <button
           type="button"
-          onClick={() => navigate('/monitoramento')}
+          onClick={() => navigate('/suporte/monitoramento')}
           className="inline-flex items-center gap-1 min-h-11 md:min-h-0 text-sm text-vr-700 font-medium hover:underline"
         >
           Ver todos
@@ -161,7 +137,7 @@ export function DashboardMonitoramento() {
             <li key={c.id}>
               <button
                 type="button"
-                onClick={() => navigate(`/monitoramento/clientes/${c.id}`)}
+                onClick={() => navigate(`/suporte/clientes/${c.id}?aba=verificacoes`)}
                 title={`${c.nome}: ${detalheProblema(c)}`}
                 className="w-full grid grid-cols-[minmax(0,10rem)_1fr] sm:grid-cols-[minmax(0,14rem)_1fr_auto] items-center gap-x-3 gap-y-1 px-2 py-2 min-h-11 rounded-lg text-left hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500"
               >

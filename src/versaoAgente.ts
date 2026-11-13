@@ -38,8 +38,8 @@ export function compararVersoes(a: string, b: string): number {
 /** Versão desconhecida conta como abaixo de qualquer mínimo. */
 export const abaixoDe = (versao: string | null, minima: string) => !versao || compararVersoes(versao, minima) < 0;
 
-/** Maior versão estável em uso: a referência do filtro "Desatualizados". Pré-release do piloto não conta. */
-export function versaoMaisNova(clientes: SuporteClienteResponse[]): string | null {
+/** Maior versão estável em uso (mesma regra do filtro agenteDesatualizado). Pré-release do piloto não conta. */
+export function versaoMaisNova(clientes: { versaoAgente: string | null }[]): string | null {
   let maior: string | null = null;
   for (const c of clientes) {
     const v = c.versaoAgente?.trim();
@@ -58,4 +58,11 @@ export function situacaoAtualizacao(c: EstadoAtualizacao): 'FALHA' | 'PENDENTE' 
   const u = c.ultimaAtualizacao;
   if (u && u.status !== 'ATUALIZADO' && u.versaoAlvo === c.versaoAlvoAgente) return 'FALHA';
   return 'PENDENTE';
+}
+
+/** O vrip-updater consulta o portal a cada poucos minutos: mais de 1 h calado é problema. */
+export const LIMITE_SEM_CONTATO_UPDATER_MS = 60 * 60_000;
+
+export function updaterSemContato(updater: { ultimoContato: string } | null, agora = Date.now()) {
+  return !!updater && agora - new Date(updater.ultimoContato).getTime() > LIMITE_SEM_CONTATO_UPDATER_MS;
 }

@@ -11,7 +11,7 @@ import { tempoDesde } from '../labels';
 import { REGEX_VERSAO } from '../versaoAgente';
 import { SeletorVersaoAgente } from './monitor/SeletorVersaoAgente';
 import { falhasDaVersao, recarregarAgentes, temListaVersoes, textoFalhas, useVersoesAgente } from './monitor/versoesAgente';
-import type { StatusAtualizacao, SuporteClienteResponse } from '../types/api';
+import type { ClienteListaResponse, StatusAtualizacao } from '../types/api';
 
 const statusAtualizacao: Record<StatusAtualizacao, { label: string; className: string }> = {
   ATUALIZADO: { label: 'Atualizado', className: 'text-green-700' },
@@ -28,8 +28,13 @@ function Linha({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   );
 }
 
+type AgenteCliente = Pick<
+  ClienteListaResponse,
+  'id' | 'nome' | 'versaoAgente' | 'versaoAlvoAgente' | 'piloto' | 'updater' | 'ultimaAtualizacao'
+>;
+
 /** Versão do agente, updater e atualização: só ADMIN e DIRETORIA (o backend também barra). */
-export function AgenteVersaoBloco({ cliente }: { cliente: SuporteClienteResponse }) {
+export function AgenteVersaoBloco({ cliente }: { cliente: AgenteCliente }) {
   const queryClient = useQueryClient();
   const inputId = useId();
   const pilotoId = useId();

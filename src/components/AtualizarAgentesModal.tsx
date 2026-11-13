@@ -10,7 +10,7 @@ import { toast } from '../stores/toastStore';
 import { REGEX_VERSAO } from '../versaoAgente';
 import { SeletorVersaoAgente } from './monitor/SeletorVersaoAgente';
 import { falhasDaVersao, recarregarAgentes, temListaVersoes, textoFalhas, useVersoesAgente } from './monitor/versoesAgente';
-import type { EscopoVersaoAlvo, SuporteClienteResponse } from '../types/api';
+import type { ClienteListaResponse, EscopoVersaoAlvo } from '../types/api';
 
 const escopos: { valor: EscopoVersaoAlvo; label: string }[] = [
   { valor: 'PILOTO', label: 'Piloto' },
@@ -27,8 +27,8 @@ const rotuloEscopo: Record<EscopoVersaoAlvo, string> = {
 const normalizar = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 interface Props {
-  /** A lista do Suporte já vem só com clientes ativos, como o backend considera no lote. */
-  clientes: SuporteClienteResponse[];
+  /** A lista sem filtro: só clientes ativos, como o backend considera no lote. */
+  clientes: ClienteListaResponse[];
   /** Vindo da faixa "Agente x disponível": versão e escopo já preenchidos; nada vai sem a confirmação. */
   versaoInicial?: string;
   escopoInicial?: EscopoVersaoAlvo;

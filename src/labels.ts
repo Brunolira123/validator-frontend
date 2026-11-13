@@ -93,6 +93,24 @@ export function formatarDiaMesInstante(iso: string): string {
   return diaMesLocal.format(new Date(iso));
 }
 
+const horaLocal = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const diaMesHoraLocal = new Intl.DateTimeFormat('pt-BR', {
+  day: '2-digit',
+  month: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+/** ISO → "14:05" no horário do navegador. */
+export function formatarHora(iso: string): string {
+  return horaLocal.format(new Date(iso));
+}
+
+/** ISO → "12/11 14:05" no horário do navegador. */
+export function formatarDiaMesHora(iso: string): string {
+  return diaMesHoraLocal.format(new Date(iso)).replace(',', '');
+}
+
 /** "2026-10-29" (LocalDate) → "29/10/2026". UTC para não voltar um dia em fusos negativos. */
 export function formatarData(data: string): string {
   return dataCompleta.format(new Date(`${data}T00:00:00Z`));

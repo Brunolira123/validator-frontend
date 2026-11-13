@@ -12,35 +12,40 @@ const situacoesValidas = new Set<string>(situacoesFiltro.map((s) => s.valor));
 
 /** Interruptores da lista: o nome na URL é o mesmo parâmetro do backend. */
 export const chavesBooleanas = ['comParado', 'agenteDesatualizado', 'piloto', 'inativos', 'semVersaoBanco'] as const;
-type ChaveBooleana = (typeof chavesBooleanas)[number];
+export type ChaveBooleana = (typeof chavesBooleanas)[number];
 
-/** Parâmetros que não são filtro e sobrevivem ao "Limpar filtros". */
-const naoFiltros = new Set(['foco']);
+/** O que cada tela filtra. versaoBanco leva junto o semVersaoBanco. */
+export type CampoFiltro = 'busca' | 'situacao' | 'versaoBanco' | Exclude<ChaveBooleana, 'semVersaoBanco'>;
 
-/** URL → filtro do backend. ?piloto=1 vira piloto=true; ausente não filtra. */
-export function filtroDaUrl(params: URLSearchParams): FiltroClientes {
-  const f: FiltroClientes = {
-    busca: params.get('busca')?.trim() || undefined,
-    situacao: params.getAll('situacao').filter((s): s is SituacaoMonitor => situacoesValidas.has(s)),
-    versaoBanco: params.getAll('versaoBanco').filter(Boolean),
-  };
+export const camposMonitoramento: CampoFiltro[] = ['busca', 'situacao', 'versaoBanco'];
+export const camposContainers: CampoFiltro[] = ['busca', 'comParado', 'agenteDesatualizado', 'piloto', 'inativos'];
+
+/** Parâmetros da URL que pertencem a esses campos. */
+function chavesUrl(campos: CampoFiltro[]) {
+  return new Set<string>(campos.flatMap((c) => (c === 'versaoBanco' ? ['versaoBanco', 'semVersaoBanco'] : [c])));
+}
+
+/**
+ * URL → filtro do backend, só com os campos da tela: um ?comParado=1 colado no Monitoramento não filtra
+ * escondido. ?piloto=1 vira piloto=true; ausente não filtra.
+ */
+export function filtroDaUrl(params: URLSearchParams, campos: CampoFiltro[]): FiltroClientes {
+  const aceitas = chavesUrl(campos);
+  const f: FiltroClientes = {};
+  if (aceitas.has('busca')) f.busca = params.get('busca')?.trim() || undefined;
+  if (aceitas.has('situacao')) {
+    f.situacao = params.getAll('situacao').filter((s): s is SituacaoMonitor => situacoesValidas.has(s));
+  }
+  if (aceitas.has('versaoBanco')) f.versaoBanco = params.getAll('versaoBanco').filter(Boolean);
   for (const chave of chavesBooleanas) {
-    if (params.get(chave) === '1') f[chave] = true;
+    if (aceitas.has(chave) && params.get(chave) === '1') f[chave] = true;
   }
   return f;
 }
 
-export function temFiltro(params: URLSearchParams) {
-  return [...params.keys()].some((k) => !naoFiltros.has(k));
-}
-
-export function semFiltros(params: URLSearchParams) {
-  const novo = new URLSearchParams();
-  for (const k of naoFiltros) {
-    const v = params.get(k);
-    if (v) novo.set(k, v);
-  }
-  return novo;
+export function temFiltro(params: URLSearchParams, campos: CampoFiltro[]) {
+  const aceitas = chavesUrl(campos);
+  return [...params.keys()].some((k) => aceitas.has(k));
 }
 
 export function comBooleano(params: URLSearchParams, chave: ChaveBooleana, ligado: boolean) {
