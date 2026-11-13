@@ -4,10 +4,13 @@ import { monitorApi } from '../api/monitor';
 import { mensagemErro } from '../api/erro';
 import { Button } from './Button';
 import { ErrorAlert } from './ErrorAlert';
+import { Modal } from './Modal';
 import { BadgeAtualizacao } from './BadgeAtualizacao';
 import { toast } from '../stores/toastStore';
 import { tempoDesde } from '../labels';
 import { REGEX_VERSAO } from '../versaoAgente';
+import { SeletorVersaoAgente } from './monitor/SeletorVersaoAgente';
+import { falhasDaVersao, recarregarAgentes, temListaVersoes, textoFalhas, useVersoesAgente } from './monitor/versoesAgente';
 import type { StatusAtualizacao, SuporteClienteResponse } from '../types/api';
 
 const statusAtualizacao: Record<StatusAtualizacao, { label: string; className: string }> = {
@@ -30,21 +33,26 @@ export function AgenteVersaoBloco({ cliente }: { cliente: SuporteClienteResponse
   const queryClient = useQueryClient();
   const inputId = useId();
   const pilotoId = useId();
-  const [versao, setVersao] = useState('');
+  // null = ainda não escolheu: vale a mais nova da lista
+  const [versao, setVersao] = useState<string | null>(null);
   const [erroVersao, setErroVersao] = useState<string | null>(null);
+  const [confirmarFalhas, setConfirmarFalhas] = useState(false);
   const { versaoAgente, versaoAlvoAgente, updater, ultimaAtualizacao: ultima } = cliente;
 
-  // A lista única também mostra versão alvo e piloto
-  const recarregar = () => {
-    queryClient.invalidateQueries({ queryKey: ['monitor', 'suporte', 'clientes'] });
-    queryClient.invalidateQueries({ queryKey: ['monitor', 'clientes'] });
-  };
+  const { data: versoes } = useVersoesAgente();
+  const lista = temListaVersoes(versoes);
+  const v = (versao ?? (lista ? (versoes?.maisNova ?? '') : '')).trim();
+  const falhas = falhasDaVersao(versoes, v);
+
+  // A lista única e a faixa de versão nova também mostram versão alvo e piloto
+  const recarregar = () => recarregarAgentes(queryClient);
 
   const definir = useMutation({
     mutationFn: (v: string | null) => monitorApi.definirVersaoAlvo(cliente.id, v),
     onSuccess: (_, v) => {
       toast(v ? `Versão alvo ${v} definida para ${cliente.nome}.` : `Atualização cancelada em ${cliente.nome}.`);
-      setVersao('');
+      setVersao(null);
+      setConfirmarFalhas(false);
       recarregar();
     },
   });
@@ -59,7 +67,10 @@ export function AgenteVersaoBloco({ cliente }: { cliente: SuporteClienteResponse
 
   const enviar = (e: FormEvent) => {
     e.preventDefault();
-    const v = versao.trim();
+    if (!v) {
+      setErroVersao('Escolha uma versão');
+      return;
+    }
     if (!REGEX_VERSAO.test(v)) {
       setErroVersao('Use o formato 2.4.1 ou 2.5.0-rc.1');
       return;
@@ -69,7 +80,8 @@ export function AgenteVersaoBloco({ cliente }: { cliente: SuporteClienteResponse
       return;
     }
     setErroVersao(null);
-    definir.mutate(v);
+    if (falhas > 0) setConfirmarFalhas(true);
+    else definir.mutate(v);
   };
 
   const erro = definir.error ?? piloto.error;
@@ -143,48 +155,53 @@ export function AgenteVersaoBloco({ cliente }: { cliente: SuporteClienteResponse
         </Linha>
       </dl>
 
-      <form onSubmit={enviar} noValidate className="mt-3 flex flex-col sm:flex-row sm:items-start gap-2">
-        <div className="sm:w-56">
-          <label htmlFor={inputId} className="sr-only">
-            Nova versão alvo
-          </label>
-          <input
-            id={inputId}
-            value={versao}
-            onChange={(e) => {
-              setVersao(e.target.value);
-              setErroVersao(null);
-            }}
-            placeholder="Ex.: 2.4.1"
-            inputMode="decimal"
-            autoComplete="off"
-            aria-invalid={!!erroVersao}
-            aria-describedby={erroVersao ? `${inputId}-erro` : undefined}
-            className={`w-full min-h-11 px-3 py-2 border rounded-lg tabular-nums focus:outline-none focus:ring-2 transition-colors ${
-              erroVersao ? 'border-red-300 focus:ring-red-500' : 'border-neutral-300 focus:ring-vr-500'
-            }`}
-          />
-          {erroVersao && (
-            <p id={`${inputId}-erro`} className="text-xs text-red-500 mt-1">
-              {erroVersao}
-            </p>
+      <form onSubmit={enviar} noValidate className="mt-3 space-y-3">
+        <SeletorVersaoAgente
+          label="Nova versão alvo"
+          value={v}
+          onChange={(nova) => {
+            setVersao(nova);
+            setErroVersao(null);
+          }}
+          error={erroVersao}
+          versaoAtual={versaoAgente}
+        />
+        <div className="flex flex-col sm:flex-row gap-2">
+          <Button type="submit" variant="secondary" loading={definir.isPending && definir.variables != null}>
+            Definir versão
+          </Button>
+          {versaoAlvoAgente && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => definir.mutate(null)}
+              loading={definir.isPending && definir.variables == null}
+              className="sm:ml-auto"
+            >
+              Cancelar atualização
+            </Button>
           )}
         </div>
-        <Button type="submit" variant="secondary" loading={definir.isPending && definir.variables != null} className="md:min-h-11">
-          Definir versão
-        </Button>
-        {versaoAlvoAgente && (
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => definir.mutate(null)}
-            loading={definir.isPending && definir.variables == null}
-            className="md:min-h-11 sm:ml-auto"
-          >
-            Cancelar atualização
-          </Button>
-        )}
       </form>
+
+      {confirmarFalhas && (
+        <Modal title="Versão com falhas" onClose={() => setConfirmarFalhas(false)}>
+          <div className="p-4 sm:p-6 space-y-4">
+            <p className="text-sm text-neutral-700">
+              <span className="font-semibold tabular-nums">{v}</span>: {textoFalhas(falhas)}
+            </p>
+            {definir.error && <ErrorAlert>{mensagemErro(definir.error, 'Erro ao definir a versão alvo')}</ErrorAlert>}
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+              <Button variant="secondary" onClick={() => setConfirmarFalhas(false)}>
+                Cancelar
+              </Button>
+              <Button variant="danger" loading={definir.isPending} onClick={() => definir.mutate(v)}>
+                Continuar
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {erro && (
         <div className="mt-3">

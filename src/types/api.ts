@@ -627,3 +627,27 @@ export interface PedidoLog {
   recebidoEm: string | null;
   textoApagadoEm: string | null;
 }
+
+/** GET /monitor/agente/versoes (ADMIN/DIRETORIA): versões publicadas no Docker Hub. */
+export interface VersoesAgenteResponse {
+  /** false = Docker Hub fora e sem cache: lista vazia, a versão alvo é digitada. */
+  fonteDisponivel: boolean;
+  /** Maior versão que não é pré-release; null se não houver. */
+  maisNova: string | null;
+  /** Da maior para a menor. */
+  versoes: VersaoAgentePublicada[];
+  /** Clientes ativos com o agente abaixo de maisNova. */
+  clientesDesatualizados: number;
+  /** Há cliente do piloto abaixo de maisNova e sem versão alvo. */
+  pilotoPendente: boolean;
+}
+
+export interface VersaoAgentePublicada {
+  versao: string;
+  publicadaEm: string;
+  preRelease: boolean;
+  /** Clientes ativos cujo agente reporta esta versão. */
+  clientesNaVersao: number;
+  /** Clientes ativos cujo último resultado do updater para esta versão foi FALHOU ou ROLLBACK. */
+  falhas: number;
+}

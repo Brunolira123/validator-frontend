@@ -13,6 +13,7 @@ import type {
   SuporteClienteResponse,
   TokenAgenteResponse,
   VersaoBancoContagem,
+  VersoesAgenteResponse,
 } from '../types/api';
 import api from './client';
 
@@ -130,6 +131,12 @@ export const monitorApi = {
   definirVersaoAlvoEmLote: async (payload: VersaoAlvoLoteRequest): Promise<number> => {
     const { data } = await api.post<{ marcados: number }>('/monitor/suporte/agente/versao-alvo', payload);
     return data.marcados;
+  },
+
+  // ADMIN/DIRETORIA. Cache de 10 min no backend; Docker Hub fora e sem cache: fonteDisponivel=false
+  versoesAgente: async (): Promise<VersoesAgenteResponse> => {
+    const { data } = await api.get<VersoesAgenteResponse>('/monitor/agente/versoes');
+    return data;
   },
 
   definirPiloto: async (clienteId: number, piloto: boolean): Promise<void> => {

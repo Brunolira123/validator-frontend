@@ -12,9 +12,10 @@ import { TokenAgenteModal } from '../components/TokenAgenteModal';
 import { AtualizarAgentesModal } from '../components/AtualizarAgentesModal';
 import { FiltrosClientes } from '../components/monitor/FiltrosClientes';
 import { ClienteMonitorCard } from '../components/monitor/ClienteMonitorCard';
+import { FaixaVersaoAgente } from '../components/monitor/FaixaVersaoAgente';
 import { filtroDaUrl, temFiltro } from '../components/monitor/filtrosUrl';
 import { useIsAdmin } from '../stores/authStore';
-import type { ClienteListaResponse, SituacaoMonitor, TokenAgenteResponse } from '../types/api';
+import type { ClienteListaResponse, EscopoVersaoAlvo, SituacaoMonitor, TokenAgenteResponse } from '../types/api';
 
 /** Problemas primeiro: quem abre a tela quer ver o que precisa de atenção. */
 const prioridade: Record<SituacaoMonitor, number> = { OFFLINE: 0, FALHA: 1, AGUARDANDO: 2, OK: 3, INATIVO: 4 };
@@ -40,7 +41,8 @@ export default function Monitoramento() {
   const isAdmin = useIsAdmin();
   const [params] = useSearchParams();
   const [novoAberto, setNovoAberto] = useState(false);
-  const [atualizarAberto, setAtualizarAberto] = useState(false);
+  // Aberto pelo botão (vazio) ou pela faixa de versão nova (versão e escopo preenchidos)
+  const [atualizar, setAtualizar] = useState<{ versao?: string; escopo?: EscopoVersaoAlvo } | null>(null);
   const [tokenGerado, setTokenGerado] = useState<TokenAgenteResponse | null>(null);
 
   const filtro = filtroDaUrl(params);
@@ -83,7 +85,7 @@ export default function Monitoramento() {
         {isAdmin && (
           <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
             {suporte && suporte.length > 0 && (
-              <Button variant="secondary" onClick={() => setAtualizarAberto(true)}>
+              <Button variant="secondary" onClick={() => setAtualizar({})}>
                 <Upload size={16} aria-hidden="true" />
                 Atualizar agentes
               </Button>
@@ -95,6 +97,13 @@ export default function Monitoramento() {
           </div>
         )}
       </div>
+
+      {isAdmin && (
+        <FaixaVersaoAgente
+          podeAbrir={!!suporte?.length}
+          onAtualizar={(versao, escopo) => setAtualizar({ versao, escopo })}
+        />
+      )}
 
       <FiltrosClientes />
 
@@ -145,8 +154,13 @@ export default function Monitoramento() {
 
       {tokenGerado && <TokenAgenteModal resultado={tokenGerado} onClose={() => setTokenGerado(null)} />}
 
-      {atualizarAberto && suporte && (
-        <AtualizarAgentesModal clientes={suporte} onClose={() => setAtualizarAberto(false)} />
+      {atualizar && suporte && (
+        <AtualizarAgentesModal
+          clientes={suporte}
+          versaoInicial={atualizar.versao}
+          escopoInicial={atualizar.escopo}
+          onClose={() => setAtualizar(null)}
+        />
       )}
     </div>
   );

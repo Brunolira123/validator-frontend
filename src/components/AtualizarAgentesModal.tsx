@@ -1,14 +1,15 @@
 import { useId, useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
+import { AlertTriangle, Search } from 'lucide-react';
 import { monitorApi } from '../api/monitor';
 import { mensagemErro } from '../api/erro';
 import { Modal } from './Modal';
 import { Button } from './Button';
-import { Input } from './Input';
 import { ErrorAlert } from './ErrorAlert';
 import { toast } from '../stores/toastStore';
 import { REGEX_VERSAO } from '../versaoAgente';
+import { SeletorVersaoAgente } from './monitor/SeletorVersaoAgente';
+import { falhasDaVersao, recarregarAgentes, temListaVersoes, textoFalhas, useVersoesAgente } from './monitor/versoesAgente';
 import type { EscopoVersaoAlvo, SuporteClienteResponse } from '../types/api';
 
 const escopos: { valor: EscopoVersaoAlvo; label: string }[] = [
@@ -28,22 +29,29 @@ const normalizar = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLo
 interface Props {
   /** A lista do Suporte já vem só com clientes ativos, como o backend considera no lote. */
   clientes: SuporteClienteResponse[];
+  /** Vindo da faixa "Agente x disponível": versão e escopo já preenchidos; nada vai sem a confirmação. */
+  versaoInicial?: string;
+  escopoInicial?: EscopoVersaoAlvo;
   onClose: () => void;
 }
 
 /** Versão alvo do agente em lote (ADMIN/DIRETORIA): o vrip-updater de cada cliente instala na próxima consulta. */
-export function AtualizarAgentesModal({ clientes, onClose }: Props) {
+export function AtualizarAgentesModal({ clientes, versaoInicial, escopoInicial = 'PILOTO', onClose }: Props) {
   const queryClient = useQueryClient();
   const listaId = useId();
-  const [etapa, setEtapa] = useState<'form' | 'confirmar'>('form');
-  const [versao, setVersao] = useState('');
+  const [etapa, setEtapa] = useState<'form' | 'falhas' | 'confirmar'>('form');
+  // null = ainda não escolheu: vale a mais nova da lista
+  const [versao, setVersao] = useState<string | null>(versaoInicial ?? null);
   const [erroVersao, setErroVersao] = useState<string | null>(null);
-  const [escopo, setEscopo] = useState<EscopoVersaoAlvo>('PILOTO');
+  const [escopo, setEscopo] = useState<EscopoVersaoAlvo>(escopoInicial);
   const [selecionados, setSelecionados] = useState<Set<number>>(() => new Set());
   const [erroSelecao, setErroSelecao] = useState<string | null>(null);
   const [busca, setBusca] = useState('');
 
-  const v = versao.trim();
+  const { data: versoes } = useVersoesAgente();
+  const lista = temListaVersoes(versoes);
+  const v = (versao ?? (lista ? (versoes?.maisNova ?? '') : '')).trim();
+  const falhas = falhasDaVersao(versoes, v);
   const doEscopo = clientes.filter((c) =>
     escopo === 'PILOTO' ? c.piloto : escopo === 'IDS' ? selecionados.has(c.id) : true,
   );
@@ -60,7 +68,7 @@ export function AtualizarAgentesModal({ clientes, onClose }: Props) {
       monitorApi.definirVersaoAlvoEmLote({ versao: v, escopo, ids: escopo === 'IDS' ? [...selecionados] : undefined }),
     onSuccess: (marcados) => {
       toast(`Versão ${v} definida como alvo de ${marcados} cliente(s).`);
-      queryClient.invalidateQueries({ queryKey: ['monitor', 'suporte', 'clientes'] });
+      recarregarAgentes(queryClient);
       onClose();
     },
   });
@@ -78,7 +86,10 @@ export function AtualizarAgentesModal({ clientes, onClose }: Props) {
   const continuar = (e: FormEvent) => {
     e.preventDefault();
     let ok = true;
-    if (!REGEX_VERSAO.test(v)) {
+    if (!v) {
+      setErroVersao('Escolha uma versão');
+      ok = false;
+    } else if (!REGEX_VERSAO.test(v)) {
       setErroVersao('Use o formato 2.4.1 ou 2.5.0-rc.1');
       ok = false;
     }
@@ -86,27 +97,22 @@ export function AtualizarAgentesModal({ clientes, onClose }: Props) {
       setErroSelecao('Selecione pelo menos um cliente');
       ok = false;
     }
-    if (ok) setEtapa('confirmar');
+    if (ok) setEtapa(falhas > 0 ? 'falhas' : 'confirmar');
   };
 
   return (
     <Modal title="Atualizar agentes" onClose={onClose} size="2xl">
       {etapa === 'form' ? (
         <form onSubmit={continuar} noValidate className="p-4 sm:p-6 space-y-5">
-          <div className="sm:w-60">
-            <Input
-              label="Versão alvo"
-              value={versao}
-              onChange={(e) => {
-                setVersao(e.target.value);
-                setErroVersao(null);
-              }}
-              placeholder="Ex.: 2.4.1"
-              inputMode="decimal"
-              autoComplete="off"
-              error={erroVersao ?? undefined}
-            />
-          </div>
+          <SeletorVersaoAgente
+            label="Versão alvo"
+            value={v}
+            onChange={(nova) => {
+              setVersao(nova);
+              setErroVersao(null);
+            }}
+            error={erroVersao}
+          />
 
           <fieldset>
             <legend className="block text-sm font-medium text-neutral-700 mb-1">Escopo</legend>
@@ -120,7 +126,7 @@ export function AtualizarAgentesModal({ clientes, onClose }: Props) {
                     setEscopo(o.valor);
                     setErroSelecao(null);
                   }}
-                  className={`min-h-11 md:min-h-9 px-3 sm:px-4 rounded-lg text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500 ${
+                  className={`min-h-11 md:min-h-9 px-1 sm:px-4 rounded-lg text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500 ${
                     escopo === o.valor ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-600 hover:text-neutral-900'
                   }`}
                 >
@@ -185,6 +191,23 @@ export function AtualizarAgentesModal({ clientes, onClose }: Props) {
             <Button type="submit">Continuar</Button>
           </div>
         </form>
+      ) : etapa === 'falhas' ? (
+        <div className="p-4 sm:p-6 space-y-4">
+          <p className="flex items-start gap-2 text-base text-neutral-900">
+            <AlertTriangle size={20} className="mt-0.5 shrink-0 text-red-600" aria-hidden="true" />
+            <span>
+              <span className="font-semibold tabular-nums">{v}</span>: {textoFalhas(falhas)}
+            </span>
+          </p>
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+            <Button variant="secondary" onClick={() => setEtapa('form')}>
+              Escolher outra
+            </Button>
+            <Button variant="danger" onClick={() => setEtapa('confirmar')}>
+              Continuar
+            </Button>
+          </div>
+        </div>
       ) : (
         <div className="p-4 sm:p-6 space-y-4">
           {marcaveis.length > 0 ? (
