@@ -17,8 +17,7 @@ export type ChaveBooleana = (typeof chavesBooleanas)[number];
 /** O que cada tela filtra. versaoBanco leva junto o semVersaoBanco. */
 export type CampoFiltro = 'busca' | 'situacao' | 'versaoBanco' | Exclude<ChaveBooleana, 'semVersaoBanco'>;
 
-export const camposMonitoramento: CampoFiltro[] = ['busca', 'situacao', 'versaoBanco'];
-export const camposContainers: CampoFiltro[] = ['busca', 'comParado', 'agenteDesatualizado', 'piloto', 'inativos'];
+export const camposMonitoramento: CampoFiltro[] = ['busca', 'versaoBanco'];
 
 /** Parâmetros da URL que pertencem a esses campos. */
 function chavesUrl(campos: CampoFiltro[]) {

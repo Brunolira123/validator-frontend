@@ -407,6 +407,23 @@ export interface AmbienteResumo {
   parados: number;
   /** Em ordem alfabética, no máximo 5. */
   nomesParados: string[];
+  /** Backend 1.9.1: todos os containers da foto, parados primeiro e por nome. */
+  containers: { nome: string; estado: 'RODANDO' | 'PARADO' }[];
+}
+
+/** NAO_RODOU: nenhuma execução no dia. NAO_SE_APLICA: rodou, mas nenhuma loja trouxe o tipo. */
+export type StatusVerificacaoDia = 'OK' | 'FALHA' | 'ERRO' | 'NAO_RODOU' | 'NAO_SE_APLICA';
+
+/** GET /monitor/historico-verificacoes: a última execução de cada dia, por tipo. Só clientes ativos. */
+export interface HistoricoVerificacoesCliente {
+  clienteId: number;
+  /** Do mais antigo para hoje, um por dia da janela. Todo cliente recebe todos os tipos da janela. */
+  dias: {
+    data: string;
+    verificacoes: { tipo: string; status: StatusVerificacaoDia; lojas: number; falhas: number }[];
+  }[];
+  /** Por tipo: dias seguidos até hoje em FALHA ou ERRO. NAO_RODOU e NAO_SE_APLICA não zeram; OK zera. */
+  falhasSeguidas: Record<string, number>;
 }
 
 export interface DesativacaoCliente {

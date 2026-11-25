@@ -1,66 +1,63 @@
-import { Activity, CalendarCheck, CircleCheck, TriangleAlert, Unplug } from 'lucide-react';
+import { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Activity, CircleCheck } from 'lucide-react';
+import { monitorApi } from '../api/monitor';
 import { mensagemErro } from '../api/erro';
 import { Card } from '../components/Card';
 import { ErrorAlert } from '../components/ErrorAlert';
 import { FiltrosClientes } from '../components/monitor/FiltrosClientes';
-import { Indicador } from '../components/monitor/Indicador';
-import { CardMonitoramento } from '../components/monitor/CardMonitoramento';
+import { FaixaHoje } from '../components/monitor/FaixaHoje';
+import { ListaAtencao } from '../components/monitor/ListaAtencao';
+import { MatrizSemana } from '../components/monitor/MatrizSemana';
+import { falhouHoje, precisaAtencao, tiposDaRotina } from '../components/monitor/rotina';
 import { camposMonitoramento } from '../components/monitor/filtrosUrl';
 import { useListaClientes } from '../components/monitor/useListaClientes';
-import { AJUDA_CONSISTENCIA } from '../components/monitor/textos';
-import type { ClienteListaResponse, SituacaoMonitor } from '../types/api';
+import type { ClienteListaResponse } from '../types/api';
 
-/** Problemas primeiro: quem abre a tela quer ver o que precisa de atenção. */
-const prioridade: Record<SituacaoMonitor, number> = { FALHA: 0, OFFLINE: 1, AGUARDANDO: 2, OK: 3, INATIVO: 4 };
-
+/** Falha primeiro, depois sem contato / sem execução; por nome dentro de cada grupo. */
 const comparar = (a: ClienteListaResponse, b: ClienteListaResponse) =>
-  prioridade[a.situacao] - prioridade[b.situacao] || a.nome.localeCompare(b.nome);
+  Number(falhouHoje(b)) - Number(falhouHoje(a)) || a.nome.localeCompare(b.nome);
 
-/** Suporte → Monitoramento: as lojas fecharam e estão consistentes? */
+const titulo = 'text-xs font-semibold uppercase tracking-wider text-neutral-500';
+
+/** Suporte → Monitoramento: a rotina do dia (consistência e encerramento das lojas). */
 export default function SuporteMonitoramento() {
   const { filtrando, lista, ativos, voltar } = useListaClientes(camposMonitoramento);
   const { data: clientes, isLoading, isPlaceholderData, error } = lista;
-  const todos = ativos.data;
-  const qtd = (s: SituacaoMonitor) => todos?.filter((c) => c.situacao === s).length;
+
+  const historico = useQuery({
+    queryKey: ['monitor', 'historico-verificacoes', 7],
+    queryFn: () => monitorApi.historicoVerificacoes(7),
+    refetchInterval: 60_000,
+  });
+  const porCliente = useMemo(() => new Map(historico.data?.map((h) => [h.clienteId, h]) ?? []), [historico.data]);
+
+  // Só ativos: o backend do histórico não traz os desativados
+  const visiveis = useMemo(() => clientes?.filter((c) => c.ativo) ?? [], [clientes]);
+  const tipos = useMemo(() => tiposDaRotina(visiveis, historico.data), [visiveis, historico.data]);
+  const atencao = visiveis.filter(precisaAtencao).sort(comparar);
+  const linhasMatriz = visiveis.flatMap((c) => {
+    const h = porCliente.get(c.id);
+    return h ? [{ cliente: c, h }] : [];
+  });
 
   return (
-    <div>
+    <div className="min-w-0">
       <div className="mb-5">
         <h1 className="text-2xl font-bold text-neutral-900">Monitoramento</h1>
-        <p className="text-sm text-neutral-500 mt-1">Consistência e encerramento das lojas</p>
-        <p className="text-xs text-neutral-500 mt-1">{AJUDA_CONSISTENCIA}.</p>
+        <p className="text-sm text-neutral-500 mt-1">
+          Rotina diária de consistência e encerramento das lojas · atualiza a cada 60 s
+        </p>
       </div>
 
-      <div className="mb-5 grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Indicador label="Com falha" valor={qtd('FALHA')} icone={TriangleAlert} cor={{ icone: 'text-red-600', fundo: 'bg-red-50' }} />
-        <Indicador
-          label="Sem contato"
-          valor={qtd('OFFLINE')}
-          icone={Unplug}
-          cor={{ icone: 'text-neutral-800', fundo: 'bg-neutral-200' }}
-        />
-        <Indicador label="OK" valor={qtd('OK')} icone={CircleCheck} cor={{ icone: 'text-green-600', fundo: 'bg-green-50' }} />
-        <Indicador
-          label="Verificados hoje"
-          valor={todos?.filter((c) => c.hoje).length}
-          detalhe={todos ? `de ${todos.length} ativo(s)` : undefined}
-          icone={CalendarCheck}
-          cor={{ icone: 'text-vr-600', fundo: 'bg-vr-50' }}
-        />
-      </div>
+      <FaixaHoje clientes={ativos.data} />
 
       <FiltrosClientes campos={camposMonitoramento} />
 
       {isLoading && <p className="text-neutral-500">Carregando...</p>}
       {error && <ErrorAlert>{mensagemErro(error, 'Erro ao carregar os clientes')}</ErrorAlert>}
 
-      {clientes && clientes.length > 0 && (
-        <p className="mb-3 text-sm text-neutral-500">
-          {clientes.length} cliente(s){filtrando && ' no filtro'}
-        </p>
-      )}
-
-      {clientes && clientes.length === 0 && (
+      {clientes && visiveis.length === 0 && (
         <Card>
           <div className="text-center py-8">
             <Activity size={32} className="mx-auto text-neutral-300" aria-hidden="true" />
@@ -71,14 +68,45 @@ export default function SuporteMonitoramento() {
         </Card>
       )}
 
-      <div
-        aria-busy={isPlaceholderData}
-        className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 items-start transition-opacity ${
-          isPlaceholderData ? 'opacity-60' : ''
-        }`}
-      >
-        {clientes && [...clientes].sort(comparar).map((c) => <CardMonitoramento key={c.id} cliente={c} lista={voltar} />)}
-      </div>
+      {visiveis.length > 0 && (
+        <div aria-busy={isPlaceholderData} className={`transition-opacity ${isPlaceholderData ? 'opacity-60' : ''}`}>
+          <section aria-labelledby="titulo-atencao" className="mb-8">
+            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h2 id="titulo-atencao" className={titulo}>
+                Precisa de atenção ({atencao.length})
+              </h2>
+              <p className="text-xs text-neutral-500">os OK ficam só na matriz abaixo</p>
+            </div>
+            {atencao.length === 0 ? (
+              <Card>
+                <p className="flex items-center justify-center gap-2 py-3 text-sm text-neutral-600">
+                  <CircleCheck size={18} className="text-green-600" aria-hidden="true" />
+                  Todos {filtrando ? 'os clientes do filtro' : 'os clientes'} rodaram hoje sem falha.
+                </p>
+              </Card>
+            ) : (
+              <ListaAtencao clientes={atencao} tipos={tipos} historico={porCliente} lista={voltar} />
+            )}
+          </section>
+
+          <section aria-labelledby="titulo-semana">
+            <h2 id="titulo-semana" className={`${titulo} mb-2`}>
+              Últimos 7 dias
+            </h2>
+            {historico.error ? (
+              <ErrorAlert>{mensagemErro(historico.error, 'Erro ao carregar o histórico da semana')}</ErrorAlert>
+            ) : historico.isLoading ? (
+              <p className="text-neutral-500">Carregando...</p>
+            ) : linhasMatriz.length === 0 ? (
+              <Card>
+                <p className="text-center text-sm text-neutral-500 py-4">Nenhuma execução nos últimos 7 dias.</p>
+              </Card>
+            ) : (
+              <MatrizSemana linhas={linhasMatriz} tipos={tipos} lista={voltar} />
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }

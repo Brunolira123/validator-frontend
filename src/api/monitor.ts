@@ -4,6 +4,7 @@ import type {
   FiltroClientes,
   ClienteMonitoradoRequest,
   ExecucaoMonitor,
+  HistoricoVerificacoesCliente,
   PedidoConsulta,
   PedidoLog,
   PedidoLogCriado,
@@ -44,6 +45,12 @@ export const monitorApi = {
   // ADMIN/DIRETORIA. Token novo, que só aparece aqui
   reativar: async (id: number): Promise<TokenAgenteResponse> => {
     const { data } = await api.post<TokenAgenteResponse>(`/monitor/clientes/${id}/reativar`);
+    return data;
+  },
+
+  // Matriz da rotina (Suporte → Monitoramento)
+  historicoVerificacoes: async (dias = 7): Promise<HistoricoVerificacoesCliente[]> => {
+    const { data } = await api.get<HistoricoVerificacoesCliente[]>('/monitor/historico-verificacoes', { params: { dias } });
     return data;
   },
 
