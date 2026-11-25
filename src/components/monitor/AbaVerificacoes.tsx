@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CircleCheck, CircleX, Loader2, RefreshCw } from 'lucide-react';
+import { CircleCheck, CircleX, Loader2, Minus, RefreshCw } from 'lucide-react';
 import { monitorApi } from '../../api/monitor';
 import { mensagemErro } from '../../api/erro';
 import { Button } from '../Button';
@@ -10,7 +10,7 @@ import { InfoBancoCliente } from '../InfoBancoCliente';
 import { NfceNaoTransmitidas } from '../NfceNaoTransmitidas';
 import { FiltroFalhaSelector, type FiltroFalha } from '../FiltroFalha';
 import { formatarCnpj, formatarDataHora, formatarDiaMes, verificacaoLabel } from '../../labels';
-import { resumoExecucao } from './textos';
+import { AJUDA_CONSISTENCIA, resumoExecucao, textoTipoAusente } from './textos';
 import type { ClienteMonitoradoDetalhe, ExecucaoMonitor, PedidoConsulta } from '../../types/api';
 
 const pedidoAberto = (p?: PedidoConsulta) => p?.status === 'PENDENTE' || p?.status === 'ENTREGUE';
@@ -69,6 +69,13 @@ export function AbaVerificacoes({ detalhe, historico }: Props) {
     OK: lojas.length - qtdComFalha,
     TODAS: lojas.length,
   };
+  // Tipos da execução, cada um com as lojas que o têm. Agente 2.4.3+ não manda CONSISTENCIA
+  // para a loja sem consistência nos últimos 6 meses: a falta é "não se aplica", nunca falha
+  const tipos = [...new Set(lojas.flatMap((l) => l.verificacoes.map((v) => v.tipo)))].sort();
+  const lojasPorTipo = tipos.map((t) => ({
+    tipo: t,
+    lojas: lojas.filter((l) => l.verificacoes.some((v) => v.tipo === t)).length,
+  }));
   const lojasFiltradas = filtro === 'TODAS' ? lojas : lojas.filter((l) => (filtro === 'FALHA' ? !l.ok : l.ok));
 
   return (
@@ -82,7 +89,23 @@ export function AbaVerificacoes({ detalhe, historico }: Props) {
                 {cliente.ultimaExecucaoEm ? formatarDataHora(cliente.ultimaExecucaoEm) : '—'}
               </span>
             </p>
+            {lojasPorTipo.length > 0 && (
+              <p className="text-sm text-neutral-600">
+                {lojasPorTipo.map(({ tipo, lojas: n }, i) => (
+                  <Fragment key={tipo}>
+                    {i > 0 && ' · '}
+                    <span className="whitespace-nowrap">
+                      {verificacaoLabel(tipo)}:{' '}
+                      <span className="font-medium text-neutral-900 tabular-nums">
+                        {n} {n === 1 ? 'loja' : 'lojas'}
+                      </span>
+                    </span>
+                  </Fragment>
+                ))}
+              </p>
+            )}
             <InfoBancoCliente cliente={cliente} />
+            <p className="text-xs text-neutral-500">{AJUDA_CONSISTENCIA}.</p>
           </div>
           <span
             className="w-full sm:w-auto"
@@ -171,6 +194,14 @@ export function AbaVerificacoes({ detalhe, historico }: Props) {
                   </div>
                 </li>
               ))}
+              {tipos
+                .filter((t) => !loja.verificacoes.some((v) => v.tipo === t))
+                .map((t) => (
+                  <li key={t} className="flex items-start gap-2 text-sm text-neutral-500">
+                    <Minus size={18} className="text-neutral-300 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0">{textoTipoAusente(t)}</span>
+                  </li>
+                ))}
             </ul>
             {loja.nfceNaoTransmitidas.length > 0 && (
               <NfceNaoTransmitidas

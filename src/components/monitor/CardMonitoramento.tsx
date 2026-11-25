@@ -1,6 +1,7 @@
-import { CircleCheck, CircleX, Clock } from 'lucide-react';
+import { CircleCheck, CircleX, Clock, Minus } from 'lucide-react';
 import { SituacaoMonitorBadge } from '../SituacaoMonitorBadge';
 import { CardClienteLink } from './CardClienteLink';
+import { AJUDA_CONSISTENCIA } from './textos';
 import { formatarDiaMesHora, formatarHora, tempoDesde, verificacaoLabel } from '../../labels';
 import type { ClienteListaResponse } from '../../types/api';
 
@@ -31,6 +32,13 @@ function Verificacoes({ cliente: c }: { cliente: ClienteListaResponse }) {
         <p className="text-sm text-neutral-500">Nenhuma loja verificada · {quando}</p>
       ) : (
         <ul className="space-y-1.5" aria-label="Verificações da última execução">
+          {/* Agente 2.4.3+: nenhuma loja com consistência nos últimos 6 meses = o tipo não vem. Não é falha */}
+          {!e.verificacoes.some((v) => v.tipo === 'CONSISTENCIA') && (
+            <li className="flex items-start gap-2 text-sm text-neutral-500" title={AJUDA_CONSISTENCIA}>
+              <Minus size={16} className="mt-0.5 shrink-0 text-neutral-300" aria-hidden="true" />
+              <span className="min-w-0 flex-1">{verificacaoLabel('CONSISTENCIA')} — não se aplica</span>
+            </li>
+          )}
           {e.verificacoes.map((v) => (
             <li key={v.tipo} className="flex items-start gap-2 text-sm">
               {v.falhas > 0 ? (

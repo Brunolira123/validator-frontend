@@ -7,6 +7,7 @@ import { Indicador } from '../components/monitor/Indicador';
 import { CardMonitoramento } from '../components/monitor/CardMonitoramento';
 import { camposMonitoramento } from '../components/monitor/filtrosUrl';
 import { useListaClientes } from '../components/monitor/useListaClientes';
+import { AJUDA_CONSISTENCIA } from '../components/monitor/textos';
 import type { ClienteListaResponse, SituacaoMonitor } from '../types/api';
 
 /** Problemas primeiro: quem abre a tela quer ver o que precisa de atenção. */
@@ -27,6 +28,7 @@ export default function SuporteMonitoramento() {
       <div className="mb-5">
         <h1 className="text-2xl font-bold text-neutral-900">Monitoramento</h1>
         <p className="text-sm text-neutral-500 mt-1">Consistência e encerramento das lojas</p>
+        <p className="text-xs text-neutral-500 mt-1">{AJUDA_CONSISTENCIA}.</p>
       </div>
 
       <div className="mb-5 grid grid-cols-2 lg:grid-cols-4 gap-3">
