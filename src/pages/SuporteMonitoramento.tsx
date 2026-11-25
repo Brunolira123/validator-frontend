@@ -12,6 +12,7 @@ import { MatrizSemana } from '../components/monitor/MatrizSemana';
 import { falhouHoje, precisaAtencao, tiposDaRotina } from '../components/monitor/rotina';
 import { camposMonitoramento } from '../components/monitor/filtrosUrl';
 import { useListaClientes } from '../components/monitor/useListaClientes';
+import { useAntesDaRotina } from '../components/monitor/useAntesDaRotina';
 import type { ClienteListaResponse } from '../types/api';
 
 /** Falha primeiro, depois sem contato / sem execução; por nome dentro de cada grupo. */
@@ -24,6 +25,7 @@ const titulo = 'text-xs font-semibold uppercase tracking-wider text-neutral-500'
 export default function SuporteMonitoramento() {
   const { filtrando, lista, ativos, voltar } = useListaClientes(camposMonitoramento);
   const { data: clientes, isLoading, isPlaceholderData, error } = lista;
+  const aguardando = useAntesDaRotina();
 
   const historico = useQuery({
     queryKey: ['monitor', 'historico-verificacoes', 7],
@@ -35,7 +37,7 @@ export default function SuporteMonitoramento() {
   // Só ativos: o backend do histórico não traz os desativados
   const visiveis = useMemo(() => clientes?.filter((c) => c.ativo) ?? [], [clientes]);
   const tipos = useMemo(() => tiposDaRotina(visiveis, historico.data), [visiveis, historico.data]);
-  const atencao = visiveis.filter(precisaAtencao).sort(comparar);
+  const atencao = visiveis.filter((c) => precisaAtencao(c, aguardando)).sort(comparar);
   const linhasMatriz = visiveis.flatMap((c) => {
     const h = porCliente.get(c.id);
     return h ? [{ cliente: c, h }] : [];
@@ -50,7 +52,7 @@ export default function SuporteMonitoramento() {
         </p>
       </div>
 
-      <FaixaHoje clientes={ativos.data} />
+      <FaixaHoje clientes={ativos.data} aguardando={aguardando} />
 
       <FiltrosClientes campos={camposMonitoramento} />
 
@@ -81,11 +83,13 @@ export default function SuporteMonitoramento() {
               <Card>
                 <p className="flex items-center justify-center gap-2 py-3 text-sm text-neutral-600">
                   <CircleCheck size={18} className="text-green-600" aria-hidden="true" />
-                  Todos {filtrando ? 'os clientes do filtro' : 'os clientes'} rodaram hoje sem falha.
+                  {aguardando
+                    ? 'Nenhum cliente com falha ou sem contato. A rotina das 07:00 ainda está chegando.'
+                    : `Todos ${filtrando ? 'os clientes do filtro' : 'os clientes'} rodaram hoje sem falha.`}
                 </p>
               </Card>
             ) : (
-              <ListaAtencao clientes={atencao} tipos={tipos} historico={porCliente} lista={voltar} />
+              <ListaAtencao clientes={atencao} tipos={tipos} historico={porCliente} lista={voltar} aguardando={aguardando} />
             )}
           </section>
 

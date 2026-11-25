@@ -16,9 +16,27 @@ function Celula({ titulo, children }: { titulo: string; children: ReactNode }) {
 }
 
 /** Texto de um tipo na linha: falhou, ok, erro, não rodou hoje ou não se aplica. */
-function TextoTipo({ tipo, cliente: c, h }: { tipo: string; cliente: ClienteListaResponse; h?: HistoricoVerificacoesCliente }) {
+function TextoTipo({
+  tipo,
+  cliente: c,
+  h,
+  aguardando,
+}: {
+  tipo: string;
+  cliente: ClienteListaResponse;
+  h?: HistoricoVerificacoesCliente;
+  aguardando: boolean;
+}) {
   const naoSeAplica = <span className="text-neutral-400">— não se aplica</span>;
-  if (!c.hoje) return usaTipo(tipo, c, h) ? <span className="text-neutral-700">— não rodou hoje</span> : naoSeAplica;
+  if (!c.hoje) {
+    if (!usaTipo(tipo, c, h)) return naoSeAplica;
+    // Antes das 07:30 a execução de hoje ainda pode chegar: o cliente está aqui por falha ou OFFLINE
+    return aguardando ? (
+      <span className="text-neutral-400">— aguardando a rotina das 07:00</span>
+    ) : (
+      <span className="text-neutral-700">— não rodou hoje</span>
+    );
+  }
   const hora = <span className="text-neutral-600 tabular-nums"> · {formatarHora(c.hoje.execucaoEm)}</span>;
   if (c.hoje.erro) {
     return (
@@ -78,10 +96,11 @@ interface Props {
   tipos: string[];
   historico: Map<number, HistoricoVerificacoesCliente>;
   lista: string;
+  aguardando: boolean;
 }
 
 /** Clientes com falha, sem contato ou sem execução hoje. Celular: um bloco por cliente; lg+: uma linha. */
-export function ListaAtencao({ clientes, tipos, historico, lista }: Props) {
+export function ListaAtencao({ clientes, tipos, historico, lista, aguardando }: Props) {
   const colunas = { '--tipos': `repeat(${tipos.length}, minmax(0, 1fr))` } as CSSProperties;
   return (
     <ul className="space-y-2">
@@ -108,7 +127,7 @@ export function ListaAtencao({ clientes, tipos, historico, lista }: Props) {
             {tipos.map((t) => (
               <div key={t} className="col-span-2 sm:col-span-1">
                 <Celula titulo={verificacaoLabel(t)}>
-                  <TextoTipo tipo={t} cliente={c} h={h} />
+                  <TextoTipo tipo={t} cliente={c} h={h} aguardando={aguardando} />
                 </Celula>
               </div>
             ))}

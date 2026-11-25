@@ -33,8 +33,26 @@ export const statusLabel: Record<StatusVerificacaoDia, string> = {
 /** Hoje teve execução e algo falhou (loja com falha ou erro ao consultar o banco). */
 export const falhouHoje = (c: ClienteListaResponse) => !!c.hoje && !c.hoje.ok;
 
-/** Entra no "Precisa de atenção": falha, sem contato ou sem execução hoje. Os OK ficam só na matriz. */
-export const precisaAtencao = (c: ClienteListaResponse) => c.situacao === 'FALHA' || c.situacao === 'OFFLINE' || !c.hoje;
+/**
+ * Até esta hora (America/Sao_Paulo) a falta da execução de hoje não é problema: a verificação diária do agente
+ * roda às 07:00 (monitor.cron-diario no agente) e leva alguns minutos para chegar. Se o cron mudar, mude aqui.
+ */
+export const LIMITE_ROTINA = { hora: 7, minuto: 30 };
+
+const horaSP = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+/** Ainda antes de LIMITE_ROTINA no horário de SP: cliente sem execução hoje está só aguardando. */
+export function antesDaRotina(agora = new Date()) {
+  const [h, m] = horaSP.format(agora).split(':').map(Number);
+  return h * 60 + m < LIMITE_ROTINA.hora * 60 + LIMITE_ROTINA.minuto;
+}
+
+/**
+ * Entra no "Precisa de atenção": falha, sem contato ou sem execução hoje. Os OK ficam só na matriz. Antes de
+ * LIMITE_ROTINA, sem execução hoje não conta (falha e OFFLINE continuam entrando).
+ */
+export const precisaAtencao = (c: ClienteListaResponse, aguardando: boolean) =>
+  c.situacao === 'FALHA' || c.situacao === 'OFFLINE' || (!c.hoje && !aguardando);
 
 /**
  * "Desde" de uma linha com falha: o maior falhasSeguidas entre os tipos que estão falhando hoje, e o valor de

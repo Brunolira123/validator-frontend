@@ -26,3 +26,4 @@ dist-ssr
 # Ferramentas locais (Claude Code, Cursor)
 .claude/
 .cursor/
+.impeccable/

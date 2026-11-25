@@ -12,13 +12,18 @@ function Numero({ valor, rotulo, cor }: { valor: number; rotulo: string; cor: st
   );
 }
 
-/** Rotina de hoje dos clientes ativos: quantos rodaram, com a barra OK / falha / sem execução. */
-export function FaixaHoje({ clientes }: { clientes: ClienteListaResponse[] | undefined }) {
+/**
+ * Rotina de hoje dos clientes ativos: quantos rodaram, com a barra OK / falha / sem execução. Antes das 07:30
+ * (LIMITE_ROTINA) quem não rodou conta como "aguardando", em cinza claro; sem nenhuma execução ainda, um aviso
+ * no lugar da barra.
+ */
+export function FaixaHoje({ clientes, aguardando }: { clientes: ClienteListaResponse[] | undefined; aguardando: boolean }) {
   const total = clientes?.length ?? 0;
   const comFalha = clientes?.filter((c) => c.hoje && !c.hoje.ok).length ?? 0;
   const ok = clientes?.filter((c) => c.hoje?.ok).length ?? 0;
   const semExecucao = total - comFalha - ok;
   const pct = (n: number) => (total ? `${(n / total) * 100}%` : '0%');
+  const nadaAinda = aguardando && ok + comFalha === 0;
 
   return (
     <Card className="mb-6">
@@ -28,17 +33,25 @@ export function FaixaHoje({ clientes }: { clientes: ClienteListaResponse[] | und
           <p className="text-2xl sm:text-3xl font-bold text-neutral-900 tabular-nums">
             {clientes ? `${ok + comFalha} de ${total} clientes` : '—'}
           </p>
-          <div
-            className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-neutral-200"
-            role="img"
-            aria-label={`${ok} tudo certo, ${comFalha} com falha, ${semExecucao} sem execução hoje`}
-          >
-            <span className="bg-green-500" style={{ width: pct(ok) }} />
-            <span className="bg-red-500" style={{ width: pct(comFalha) }} />
-          </div>
+          {nadaAinda ? (
+            <p className="mt-2 text-sm text-neutral-500">Rotina das 07:00 ainda não rodou</p>
+          ) : (
+            <div
+              className={`mt-3 flex h-2.5 overflow-hidden rounded-full ${aguardando ? 'bg-neutral-100' : 'bg-neutral-200'}`}
+              role="img"
+              aria-label={`${ok} tudo certo, ${comFalha} com falha, ${semExecucao} ${aguardando ? 'aguardando a rotina' : 'sem execução hoje'}`}
+            >
+              <span className="bg-green-500" style={{ width: pct(ok) }} />
+              <span className="bg-red-500" style={{ width: pct(comFalha) }} />
+            </div>
+          )}
         </div>
         <Numero valor={comFalha} rotulo="com falha em alguma loja" cor={comFalha ? 'text-red-600' : 'text-neutral-400'} />
-        <Numero valor={semExecucao} rotulo="sem execução hoje" cor={semExecucao ? 'text-neutral-700' : 'text-neutral-400'} />
+        <Numero
+          valor={semExecucao}
+          rotulo={aguardando ? 'aguardando a rotina' : 'sem execução hoje'}
+          cor={semExecucao && !aguardando ? 'text-neutral-700' : 'text-neutral-400'}
+        />
         <Numero valor={ok} rotulo="tudo certo" cor="text-green-600" />
       </div>
     </Card>
