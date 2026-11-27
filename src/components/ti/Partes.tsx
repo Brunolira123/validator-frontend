@@ -1,0 +1,75 @@
+import { CloudOff, ServerCrash } from 'lucide-react';
+import { mensagemErro } from '../../api/erro';
+import { formatarDataHora } from '../../labels';
+import { Card } from '../Card';
+import { ErrorAlert } from '../ErrorAlert';
+import type { StatusEquipamento } from '../../types/ti';
+import { bolinhaStatus, corUso, eh503, formatarColeta, relativo, rotuloStatus } from './comum';
+
+/** Faixa de quando o backend respondeu com o último cache porque o GLPI falhou. */
+export function FaixaGlpiFora({ fonteDisponivel, atualizadoEm }: { fonteDisponivel?: boolean; atualizadoEm?: string | null }) {
+  if (fonteDisponivel !== false) return null;
+  return (
+    <div role="status" className="mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+      <CloudOff size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <span>
+        GLPI fora do ar, mostrando dados de{' '}
+        <strong className="font-semibold">{atualizadoEm ? formatarDataHora(atualizadoEm) : 'antes da queda'}</strong>
+      </span>
+    </div>
+  );
+}
+
+/** Erro da tela: o 503 vira um aviso de integração; o resto, o alerta vermelho de sempre. */
+export function ErroTi({ erro, fallback }: { erro: unknown; fallback: string }) {
+  if (eh503(erro)) {
+    return (
+      <Card>
+        <div className="text-center py-8 px-2">
+          <ServerCrash size={32} className="mx-auto text-neutral-300" aria-hidden="true" />
+          <p className="mt-3 font-semibold text-neutral-800">{mensagemErro(erro, 'Integração com o GLPI não configurada')}</p>
+          <p className="mt-1 text-sm text-neutral-500">O inventário dos PCs vem do GLPI. Confira a configuração no backend.</p>
+        </div>
+      </Card>
+    );
+  }
+  return <ErrorAlert>{mensagemErro(erro, fallback)}</ErrorAlert>;
+}
+
+export function Carregando({ texto = 'Carregando...' }: { texto?: string }) {
+  return (
+    <p className="text-neutral-500 py-4" role="status">
+      {texto}
+    </p>
+  );
+}
+
+export function Bolinha({ status, className = '' }: { status: StatusEquipamento; className?: string }) {
+  return (
+    <span
+      role="img"
+      aria-label={rotuloStatus[status]}
+      title={rotuloStatus[status]}
+      className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${bolinhaStatus[status]} ${className}`}
+    />
+  );
+}
+
+export function BarraUso({ pct, cinza = false, className = '' }: { pct: number; cinza?: boolean; className?: string }) {
+  const cor = corUso(pct);
+  return (
+    <div className={`h-1.5 rounded-full bg-neutral-100 overflow-hidden ${className}`} aria-hidden="true">
+      <div className={`h-full rounded-full ${cinza ? 'bg-neutral-300' : cor.barra}`} style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
+    </div>
+  );
+}
+
+/** "há 2 h", com a data completa no tooltip. */
+export function UltimaColeta({ quando }: { quando: string | null }) {
+  if (!quando) return <span className="text-neutral-400">nunca</span>;
+  return (
+    <time dateTime={quando} title={formatarColeta(quando)}>
+      {relativo(quando)}
+    </time>
+  );
+}

@@ -23,10 +23,14 @@ import TemplateEditor from './pages/projetos/TemplateEditor';
 import Categorias from './pages/projetos/Categorias';
 import Feriados from './pages/projetos/Feriados';
 import { perfisEditores } from './projetos';
+import TiEscritorio from './pages/ti/TiEscritorio';
+import TiEquipamentos from './pages/ti/TiEquipamentos';
+import TiSoftwares from './pages/ti/TiSoftwares';
 
 const comercial = modulo('comercial');
 const suporte = modulo('suporte');
 const projetos = modulo('projetos');
+const ti = modulo('ti');
 
 export const router = createBrowserRouter([
   {
@@ -93,6 +97,16 @@ export const router = createBrowserRouter([
               { path: 'feriados', element: <Feriados /> },
             ],
           },
+        ],
+      },
+      {
+        path: 'ti',
+        element: <ProtectedRoute perfis={ti.perfis} />,
+        children: [
+          { index: true, element: <Navigate to="escritorio" replace /> },
+          { path: 'escritorio', element: <TiEscritorio /> },
+          { path: 'equipamentos', element: <TiEquipamentos /> },
+          { path: 'softwares', element: <TiSoftwares /> },
         ],
       },
 

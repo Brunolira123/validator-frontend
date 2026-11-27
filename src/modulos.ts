@@ -1,4 +1,4 @@
-import { Briefcase, FolderKanban, LifeBuoy, TrendingUp, type LucideIcon } from 'lucide-react';
+import { Briefcase, FolderKanban, LifeBuoy, Monitor, TrendingUp, type LucideIcon } from 'lucide-react';
 import type { Perfil } from './types/api';
 
 export interface Modulo {
@@ -63,6 +63,20 @@ export const modulos: Modulo[] = [
       { rota: '/projetos/templates', label: 'Templates', perfis: ['ADMIN', 'DIRETORIA', 'PROJETOS'] },
       { rota: '/projetos/categorias', label: 'Categorias', perfis: ['ADMIN', 'DIRETORIA', 'PROJETOS'] },
       { rota: '/projetos/feriados', label: 'Feriados', perfis: ['ADMIN', 'DIRETORIA', 'PROJETOS'] },
+    ],
+  },
+  {
+    id: 'ti',
+    label: 'TI Interna',
+    descricao: 'Computadores da empresa, do inventário do GLPI',
+    icone: Monitor,
+    rota: '/ti',
+    perfis: ['ADMIN', 'DIRETORIA'],
+    ativo: true,
+    submenu: [
+      { rota: '/ti/escritorio', label: 'Escritório' },
+      { rota: '/ti/equipamentos', label: 'Equipamentos' },
+      { rota: '/ti/softwares', label: 'Softwares' },
     ],
   },
 ];
