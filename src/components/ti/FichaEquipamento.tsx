@@ -322,8 +322,13 @@ function SistemaRede({ f }: { f: FichaEquipamentoTi }) {
       <Secao titulo="Sistema">
         {so?.nome ? (
           <dl>
-            <Linha rotulo="Sistema">{[so.nome, so.edicao].filter(Boolean).join(' ')}</Linha>
-            <Linha rotulo="Versão">{[so.versao, so.arquitetura].filter(Boolean).join(' · ') || null}</Linha>
+            {/* "Microsoft Windows 11 Pro · 25H2 · build 26200.9974": só as partes que vieram (edicao costuma ser null) */}
+            <Linha rotulo="Sistema">
+              {[[so.nome, so.edicao].filter(Boolean).join(' '), so.versao, so.build && `build ${so.build}`]
+                .filter(Boolean)
+                .join(' · ')}
+            </Linha>
+            <Linha rotulo="Arquitetura">{so.arquitetura}</Linha>
             <Linha rotulo="Kernel">{so.kernel}</Linha>
             <Linha rotulo="Instalado em">{so.instaladoEm && formatarData(so.instaladoEm)}</Linha>
           </dl>

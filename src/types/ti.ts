@@ -73,6 +73,8 @@ export interface FichaEquipamentoTi extends FonteTi, EquipamentoTi {
     edicao: string | null;
     arquitetura: string | null;
     kernel: string | null;
+    /** Ex.: "26200.9974". */
+    build: string | null;
     instaladoEm: string | null;
   } | null;
   antivirus: { nome: string | null; versao: string | null; ativo: boolean | null; atualizado: boolean | null }[];
