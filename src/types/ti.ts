@@ -146,6 +146,10 @@ export interface FichaEquipamentoTi extends FonteTi, EquipamentoTi {
   contagemPorGrupo: Record<string, number>;
   /** Até 20 eventos, do mais novo para o mais antigo (GLPI e portal). */
   historico: EventoHistoricoTi[];
+  /** Periféricos, monitores e impressoras ligados ao PC, sem o ruído do agente (monitores com tipo "Monitor"). */
+  perifericos: PerifericoTi[];
+  /** Ruído do agente ligado a este PC (leitor de cartão, hub USB...): vem em /ti/perifericos?incluirOcultos=true. */
+  perifericosOcultos: number;
 }
 
 export interface SoftwareTi {
@@ -166,13 +170,17 @@ export interface ResumoTi extends FonteTi {
   semPatrimonio: number;
   discoCheio: number;
   semColeta3d: number;
+  /** Periféricos, monitores e impressoras (sem ruído e sem baixados); null com o GLPI fora e sem cache. */
+  perifericos: number | null;
+  valorPerifericos: number | null;
 }
 
 export interface GrupoAlertaTi {
   tipo: TipoAlertaTi;
   nivel: StatusEquipamento;
   total: number;
-  itens: { equipamentoId: number; equipamento: string; nivel: StatusEquipamento; mensagem: string }[];
+  /** itemtype Monitor só no alerta de sem patrimônio; o id é então o do monitor. */
+  itens: { equipamentoId: number; equipamento: string; nivel: StatusEquipamento; mensagem: string; itemtype: ItemtypeTi }[];
 }
 
 export interface AlertasTi extends FonteTi {
@@ -246,6 +254,76 @@ export interface AlteracaoTi {
   em: string;
 }
 
+// ---------- 1.12: periféricos e patrimônio de todos os bens ----------
+
+export type ItemtypeTi = 'Computer' | 'Monitor' | 'Peripheral' | 'Printer';
+/** O que vai na URL: /ti/itens/{tipo}/{id}/patrimonio, /ti/estados?tipo= */
+export type SlugItemTi = 'computador' | 'monitor' | 'periferico' | 'impressora';
+
+export interface PerifericoTi {
+  id: number;
+  itemtype: ItemtypeTi;
+  /** Tipo do GLPI (Mouse, Teclado...) ou, sem ele, pelo nome; "Monitor" e "Impressora" nos outros. */
+  tipo: string | null;
+  tipoOrigem: 'GLPI' | 'NOME';
+  nome: string;
+  fabricante: string | null;
+  modelo: string | null;
+  serie: string | null;
+  patrimonio: string | null;
+  estado: string | null;
+  computador: { id: number; nome: string } | null;
+  /** O do próprio item ou, sem ele, o do PC (responsavelHerdado=true). */
+  responsavel: ResponsavelTi | null;
+  responsavelHerdado: boolean;
+  sala: SalaResumoTi | null;
+  origem: 'AGENTE' | 'MANUAL';
+  aquisicao: AquisicaoTi | null;
+  /** Ruído do agente: só vem com incluirOcultos=true. */
+  oculto: boolean;
+}
+
+export interface ListaPerifericosTi extends FonteTi {
+  total: number;
+  ocultos: number;
+  itens: PerifericoTi[];
+}
+
+export interface ItemPatrimonioTi {
+  itemtype: ItemtypeTi;
+  id: number;
+  nome: string;
+  /** Notebook, Desktop, Mouse, Monitor, Impressora... */
+  tipo: string | null;
+  patrimonio: string | null;
+  responsavel: ResponsavelTi | null;
+  responsavelHerdado: boolean;
+  sala: SalaResumoTi | null;
+  estado: string | null;
+  valor: number | null;
+  dataCompra: string | null;
+  notaFiscal: string | null;
+  garantiaAte: string | null;
+}
+
+export interface TotalPatrimonioTi {
+  quantidade: number;
+  valor: number | null;
+}
+
+export interface PatrimonioTi extends FonteTi {
+  /** porTipo pelo slug (computador, monitor, periferico, impressora), só os que aparecem. */
+  totais: TotalPatrimonioTi & { porTipo: Partial<Record<SlugItemTi, TotalPatrimonioTi>> };
+  itens: ItemPatrimonioTi[];
+}
+
+export interface FiltroPatrimonioTi {
+  tipo?: string;
+  sala?: string;
+  responsavel?: string;
+  semPatrimonio?: boolean;
+}
+
 /**
  * PUT /ti/equipamentos/{id}/patrimonio: só os campos alterados. Ausente não muda; null apaga.
  */
@@ -264,4 +342,14 @@ export interface PatrimonioRequest {
     garantiaMeses?: number | null;
     garantiaVitalicia?: boolean | null;
   } | null;
+}
+
+/** POST /ti/perifericos: cadastro manual. tipo "Monitor" cria um Monitor; outro, um Peripheral. */
+export interface NovoPerifericoRequest extends PatrimonioRequest {
+  tipo: string;
+  nome: string;
+  fabricante?: string | null;
+  modelo?: string | null;
+  serie?: string | null;
+  computadorId?: number | null;
 }

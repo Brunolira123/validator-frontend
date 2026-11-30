@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AppWindow,
@@ -23,7 +24,6 @@ import {
 } from 'lucide-react';
 import { tiApi } from '../../api/ti';
 import { formatarData } from '../../labels';
-import { Drawer } from '../Drawer';
 import type { EquipamentoTi, FichaEquipamentoTi, StatusEquipamento, TipoEventoTi, VolumeTi } from '../../types/ti';
 import {
   chavesTi,
@@ -43,6 +43,8 @@ import {
   STALE_TI,
 } from './comum';
 import { EditarPatrimonio } from './EditarPatrimonio';
+import { alvoDaFicha } from './patrimonioForm';
+import { AbaPerifericos } from './Perifericos';
 import { BarraUso, Bolinha, Carregando, ErroTi, FaixaGlpiFora, IconeGrupo, UltimaColeta } from './Partes';
 
 interface Props {
@@ -51,39 +53,63 @@ interface Props {
   onClose: () => void;
 }
 
-/** Ficha em painel sobreposto: tela cheia no celular, lateral a partir de `sm`. */
+/**
+ * Ficha num modal grande e centralizado (até 1100px e 90% da altura, rolagem interna); tela cheia no celular.
+ * Portal para o body: quem abre (mapa, tabela) não prende o modal no seu contexto de empilhamento.
+ */
 export function FichaEquipamento({ equipamento, onClose }: Props) {
-  return (
-    <Drawer open={!!equipamento} onClose={onClose} title={equipamento?.nome ?? 'Equipamento'}>
-      {/* key: trocar de PC zera a aba, a busca e o "mostrar do sistema" */}
-      {equipamento && <FichaConteudo key={equipamento.id} resumo={equipamento} />}
-    </Drawer>
-  );
+  if (!equipamento) return null;
+  // key: trocar de PC zera a aba, a busca e o "mostrar do sistema"
+  return createPortal(<FichaModal key={equipamento.id} resumo={equipamento} onClose={onClose} />, document.body);
 }
 
-/** Ficha numa coluna ao lado do mapa (desktop do Escritório). */
-export function FichaPainel({ equipamento, onClose }: { equipamento: EquipamentoTi; onClose: () => void }) {
+function FichaModal({ resumo, onClose }: { resumo: EquipamentoTi; onClose: () => void }) {
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+  useEffect(() => {
+    // Fase de bolha: o editor e as confirmações abertos por cima pegam o Esc na captura e param a propagação
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseRef.current();
+    };
+    document.addEventListener('keydown', esc);
+    const overflowAnterior = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', esc);
+      document.body.style.overflow = overflowAnterior;
+    };
+  }, []);
+
   return (
-    <section
-      aria-label={`Ficha de ${equipamento.nome}`}
-      className="relative rounded-xl border border-neutral-200 bg-white p-4 shadow-card sm:p-5"
-    >
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="Fechar a ficha"
-        className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-50 hover:text-neutral-600"
+    <div className="fixed inset-0 z-50 flex items-center justify-center sm:p-4">
+      <div className="absolute inset-0 bg-neutral-950/50 animate-fade-in" onClick={onClose} />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Ficha de ${resumo.nome}`}
+        className="relative flex h-dvh w-full flex-col bg-white shadow-2xl motion-safe:animate-slide-up sm:h-[90vh] sm:max-w-[1100px] sm:rounded-2xl"
       >
-        <X size={18} />
-      </button>
-      <FichaConteudo key={equipamento.id} resumo={equipamento} mostrarNome />
-    </section>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Fechar a ficha"
+          className="absolute right-2 top-2 z-10 flex h-11 w-11 items-center justify-center rounded-lg bg-white/90 text-neutral-400 hover:bg-neutral-50 hover:text-neutral-600 sm:right-3 sm:top-3"
+        >
+          <X size={20} />
+        </button>
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
+          <FichaConteudo resumo={resumo} />
+        </div>
+      </div>
+    </div>
   );
 }
 
-type Aba = 'resumo' | 'hardware' | 'softwares' | 'rede' | 'historico';
+type Aba = 'resumo' | 'hardware' | 'perifericos' | 'softwares' | 'rede' | 'historico';
 
-function FichaConteudo({ resumo, mostrarNome = false }: { resumo: EquipamentoTi; mostrarNome?: boolean }) {
+function FichaConteudo({ resumo }: { resumo: EquipamentoTi }) {
   const queryClient = useQueryClient();
   const [incluirSistema, setIncluirSistema] = useState(false);
   const [aba, setAba] = useState<Aba>('resumo');
@@ -98,20 +124,16 @@ function FichaConteudo({ resumo, mostrarNome = false }: { resumo: EquipamentoTi;
   });
   const e = ficha ?? resumo;
 
-  const salvo = (nova: FichaEquipamentoTi) => {
-    // A resposta é a ficha sem os softwares do sistema; a outra variante recarrega quando for aberta
-    queryClient.setQueryData(chavesTi.ficha(resumo.id, false), nova);
-    queryClient.invalidateQueries({ queryKey: chavesTi.ficha(resumo.id, true) });
-    queryClient.invalidateQueries({ queryKey: chavesTi.alteracoes(resumo.id) });
-    queryClient.invalidateQueries({ queryKey: chavesTi.equipamentos });
-    queryClient.invalidateQueries({ queryKey: chavesTi.resumo });
-    queryClient.invalidateQueries({ queryKey: chavesTi.alertas });
+  // A resposta é a ficha sem os softwares do sistema: aparece na hora (o editor invalida o resto)
+  const salvo = (nova?: FichaEquipamentoTi) => {
+    if (nova) queryClient.setQueryData(chavesTi.ficha(resumo.id, false), nova);
     queryClient.invalidateQueries({ queryKey: ['ti', 'softwares'] });
   };
 
   const abas: { id: Aba; rotulo: string }[] = [
     { id: 'resumo', rotulo: 'Resumo' },
     { id: 'hardware', rotulo: 'Hardware' },
+    { id: 'perifericos', rotulo: ficha ? `Periféricos · ${ficha.perifericos.length}` : 'Periféricos' },
     { id: 'softwares', rotulo: ficha ? `Softwares · ${ficha.softwares.length}` : 'Softwares' },
     { id: 'rede', rotulo: 'Rede' },
     { id: 'historico', rotulo: 'Histórico' },
@@ -119,7 +141,7 @@ function FichaConteudo({ resumo, mostrarNome = false }: { resumo: EquipamentoTi;
 
   return (
     <div className="space-y-4">
-      <Cabecalho e={e} mostrarNome={mostrarNome} onEditar={ficha ? () => setEditando(true) : undefined} />
+      <Cabecalho e={e} onEditar={ficha ? () => setEditando(true) : undefined} />
       {ficha && <FaixaGlpiFora fonteDisponivel={ficha.fonteDisponivel} atualizadoEm={ficha.atualizadoEm} />}
       <MiniCards e={e} />
       <Alertas e={e} />
@@ -155,6 +177,7 @@ function FichaConteudo({ resumo, mostrarNome = false }: { resumo: EquipamentoTi;
               <AbaResumo f={ficha} onSoftwares={() => setAba('softwares')} onEditar={() => setEditando(true)} />
             )}
             {aba === 'hardware' && <AbaHardware f={ficha} />}
+            {aba === 'perifericos' && <AbaPerifericos f={ficha} />}
             {aba === 'softwares' && (
               <AbaSoftwares
                 f={ficha}
@@ -169,7 +192,7 @@ function FichaConteudo({ resumo, mostrarNome = false }: { resumo: EquipamentoTi;
         </>
       )}
 
-      {editando && ficha && <EditarPatrimonio ficha={ficha} onClose={() => setEditando(false)} onSalvo={salvo} />}
+      {editando && ficha && <EditarPatrimonio alvo={alvoDaFicha(ficha)} onClose={() => setEditando(false)} onSalvo={salvo} />}
     </div>
   );
 }
@@ -214,13 +237,13 @@ function StatusSelo({ status }: { status: StatusEquipamento }) {
 
 // ---------- Cabeçalho ----------
 
-function Cabecalho({ e, mostrarNome, onEditar }: { e: EquipamentoTi; mostrarNome: boolean; onEditar?: () => void }) {
+function Cabecalho({ e, onEditar }: { e: EquipamentoTi; onEditar?: () => void }) {
   const modelo = [e.fabricante, e.modelo].filter(Boolean).join(' ');
   const partes = [modelo || null, e.serie && `série ${e.serie}`].filter(Boolean).join(' · ');
   return (
-    <div className={mostrarNome ? 'pr-8' : ''}>
+    <div className="pr-10">
       <div className="flex flex-wrap items-center gap-2">
-        {mostrarNome && <h2 className="break-all text-lg font-bold text-neutral-900">{e.nome}</h2>}
+        <h2 className="break-all text-xl font-bold text-neutral-900">{e.nome}</h2>
         <StatusSelo status={e.status} />
         {e.estado && <span className="text-xs text-neutral-500">{e.estado}</span>}
       </div>
@@ -264,7 +287,7 @@ function MiniCards({ e }: { e: EquipamentoTi }) {
       ? 'Sem responsável cadastrado: último usuário logado'
       : '';
   return (
-    <div className="grid grid-cols-2 gap-2">
+    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
       <MiniCard rotulo="Responsável" title={detalheResponsavel || undefined}>
         {pessoa ? (
           pessoa.logado ? (
@@ -355,7 +378,7 @@ function AbaResumo({ f, onSoftwares, onEditar }: { f: FichaEquipamentoTi; onSoft
 
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {cpu?.modelo && (
           <CardIcone icone={Cpu} titulo={cpu.modelo}>
             {[cpu.nucleos && `${cpu.nucleos} núcleos`, cpu.frequenciaMhz && ghz(cpu.frequenciaMhz)].filter(Boolean).join(' · ')}
@@ -420,7 +443,7 @@ function Discos({ discos }: { discos: VolumeTi[] }) {
   if (discos.length === 0) return <Vazio>Nenhum volume informado.</Vazio>;
   const lista = [...discos].sort((a, b) => ordemVolume(a) - ordemVolume(b));
   return (
-    <ul className="grid gap-2 sm:grid-cols-2">
+    <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
       {lista.map((v, i) => (
         <DiscoCard key={`${v.nome}-${v.pontoMontagem}-${i}`} v={v} />
       ))}

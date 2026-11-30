@@ -3,8 +3,16 @@ import type {
   AlteracaoTi,
   BuscaSoftwaresTi,
   FichaEquipamentoTi,
+  FiltroPatrimonioTi,
   ItemCadastroTi,
+  ItemPatrimonioTi,
+  ItemtypeTi,
   ListaEquipamentosTi,
+  ListaPerifericosTi,
+  NovoPerifericoRequest,
+  PatrimonioTi,
+  PerifericoTi,
+  SlugItemTi,
   MesaTi,
   PatrimonioRequest,
   ResumoTi,
@@ -39,8 +47,59 @@ export const tiApi = {
     return data;
   },
 
-  estados: async (): Promise<ItemCadastroTi[]> => {
-    const { data } = await api.get<ItemCadastroTi[]>('/ti/estados');
+  // Estados que valem para o tipo de item
+  estados: async (tipo: SlugItemTi = 'computador'): Promise<ItemCadastroTi[]> => {
+    const { data } = await api.get<ItemCadastroTi[]>('/ti/estados', { params: { tipo } });
+    return data;
+  },
+
+  // Qualquer bem (o computador também); responde com a linha da tela Patrimônio
+  salvarPatrimonioItem: async (tipo: SlugItemTi, id: number, corpo: PatrimonioRequest): Promise<ItemPatrimonioTi> => {
+    const { data } = await api.put<ItemPatrimonioTi>(`/ti/itens/${tipo}/${id}/patrimonio`, corpo);
+    return data;
+  },
+
+  alteracoesItem: async (tipo: SlugItemTi, id: number): Promise<AlteracaoTi[]> => {
+    const { data } = await api.get<AlteracaoTi[]>(`/ti/itens/${tipo}/${id}/alteracoes`);
+    return data;
+  },
+
+  // Sem o ruído do agente, exceto com incluirOcultos=true (aí vêm marcados com oculto=true)
+  perifericos: async (incluirOcultos = false): Promise<ListaPerifericosTi> => {
+    const { data } = await api.get<ListaPerifericosTi>('/ti/perifericos', { params: { incluirOcultos } });
+    return data;
+  },
+
+  periferico: async (itemtype: ItemtypeTi, id: number): Promise<PerifericoTi> => {
+    const { data } = await api.get<PerifericoTi>(`/ti/perifericos/${id}`, { params: { itemtype } });
+    return data;
+  },
+
+  // Cria tipo, fabricante e modelo no GLPI se não existirem
+  criarPeriferico: async (corpo: NovoPerifericoRequest): Promise<PerifericoTi> => {
+    const { data } = await api.post<PerifericoTi>('/ti/perifericos', corpo);
+    return data;
+  },
+
+  // computadorId null desliga do PC (o periférico continua no GLPI)
+  vincularPeriferico: async (itemtype: ItemtypeTi, id: number, computadorId: number | null): Promise<PerifericoTi> => {
+    const { data } = await api.put<PerifericoTi>(`/ti/perifericos/${id}/vinculo`, { computadorId }, { params: { itemtype } });
+    return data;
+  },
+
+  tiposPeriferico: async (): Promise<ItemCadastroTi[]> => {
+    const { data } = await api.get<ItemCadastroTi[]>('/ti/tipos-periferico');
+    return data;
+  },
+
+  patrimonio: async (): Promise<PatrimonioTi> => {
+    const { data } = await api.get<PatrimonioTi>('/ti/patrimonio');
+    return data;
+  },
+
+  // CSV para o Excel (UTF-8 com BOM, separador ;), com os mesmos filtros da tela
+  patrimonioCsv: async (filtro: FiltroPatrimonioTi): Promise<Blob> => {
+    const { data } = await api.get<Blob>('/ti/patrimonio.csv', { params: filtro, responseType: 'blob' });
     return data;
   },
 

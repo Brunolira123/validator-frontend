@@ -5,7 +5,6 @@ import {
   useState,
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
-  type ReactNode,
 } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { EllipsisVertical, Move, Pencil, Plus, SquareDashed } from 'lucide-react';
@@ -26,8 +25,6 @@ interface Props {
   destaque: Set<number> | null;
   selecionado: number | null;
   onAbrir: (e: EquipamentoTi) => void;
-  /** Coluna de ~420px à direita (a ficha aberta, no desktop). Sem ela o mapa usa a largura toda. */
-  lateral?: ReactNode;
 }
 
 type Ponto = { x: number; y: number };
@@ -112,7 +109,7 @@ function corpoSala(s: SalaTi): SalaRequest {
 }
 
 /** Planta do escritório: salas por baixo, mesas por cima. Só se move no modo editar. */
-export function MapaEscritorio({ equipamentos, mesas, salas, destaque, selecionado, onAbrir, lateral }: Props) {
+export function MapaEscritorio({ equipamentos, mesas, salas, destaque, selecionado, onAbrir }: Props) {
   const queryClient = useQueryClient();
   const [editando, setEditando] = useState(false);
   const [desenhando, setDesenhando] = useState(false);
@@ -332,20 +329,11 @@ export function MapaEscritorio({ equipamentos, mesas, salas, destaque, seleciona
     setDialogo(null);
   };
 
-  // Com a ficha ao lado a planta rola dentro do card: leva a mesa escolhida para a vista
-  useEffect(() => {
-    if (selecionado == null) return;
-    areaRef.current
-      ?.querySelector(`[data-mesa="${selecionado}"]`)
-      ?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
-  }, [selecionado, lateral]);
-
-  const comLateral = !!lateral && !editando;
   const arrastado = gesto?.tipo === 'mesa' ? equipamentos.find((e) => e.id === gesto.id) : undefined;
   const largura = `clamp(${CARTAO_MIN}px, ${CARTAO_PCT}%, ${CARTAO_MAX}px)`;
 
   return (
-    <div className={`min-w-0 ${comLateral ? 'xl:grid xl:grid-cols-[minmax(0,1fr)_420px] xl:items-start xl:gap-4' : ''}`}>
+    <div className="min-w-0">
       <div className="min-w-0 rounded-xl border border-neutral-200 bg-white p-4 shadow-card sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
@@ -531,10 +519,6 @@ export function MapaEscritorio({ equipamentos, mesas, salas, destaque, seleciona
               </ul>
             )}
           </div>
-      )}
-
-      {comLateral && (
-        <aside className="hidden min-w-0 xl:sticky xl:top-4 xl:block xl:max-h-[calc(100dvh-2rem)] xl:overflow-y-auto">{lateral}</aside>
       )}
 
       {/* O cartão acompanha o ponteiro durante o arrasto */}

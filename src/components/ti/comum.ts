@@ -1,9 +1,22 @@
 import { useSyncExternalStore } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import {
+  Armchair,
+  BatteryCharging,
   Code,
   Cpu,
+  Headphones,
+  Keyboard,
+  Laptop,
+  Mouse,
+  Monitor,
+  PcCase,
+  Printer,
+  Server,
+  Smartphone,
+  Usb,
+  Webcam,
   Database,
   FileText,
   Globe,
@@ -15,7 +28,7 @@ import {
 } from 'lucide-react';
 import { deveRetentar } from '../../api/erro';
 import { tiApi } from '../../api/ti';
-import type { EquipamentoTi, StatusEquipamento, TipoAlertaTi } from '../../types/ti';
+import type { EquipamentoTi, ItemtypeTi, SlugItemTi, StatusEquipamento, TipoAlertaTi } from '../../types/ti';
 
 /** O inventário do GLPI muda devagar (o backend guarda 5 min de cache). */
 export const STALE_TI = 2 * 60_000;
@@ -26,7 +39,12 @@ export const chavesTi = {
   resumo: ['ti', 'resumo'] as const,
   mapa: ['ti', 'mapa'] as const,
   salas: ['ti', 'salas'] as const,
-  estados: ['ti', 'estados'] as const,
+  estados: (tipo: SlugItemTi) => ['ti', 'estados', tipo] as const,
+  alteracoesItem: (tipo: SlugItemTi, id: number) => ['ti', 'alteracoes-item', tipo, id] as const,
+  perifericos: (incluirOcultos: boolean) => ['ti', 'perifericos', incluirOcultos] as const,
+  periferico: (itemtype: ItemtypeTi, id: number) => ['ti', 'periferico', itemtype, id] as const,
+  tiposPeriferico: ['ti', 'tipos-periferico'] as const,
+  patrimonio: ['ti', 'patrimonio'] as const,
   fichas: (id: number) => ['ti', 'ficha', id] as const,
   ficha: (id: number, incluirSistema: boolean) => ['ti', 'ficha', id, incluirSistema] as const,
   alteracoes: (id: number) => ['ti', 'alteracoes', id] as const,
@@ -63,6 +81,87 @@ export function useMapaTi() {
 
 export function useSalasTi() {
   return useQuery({ queryKey: chavesTi.salas, queryFn: tiApi.salas, ...opcoes });
+}
+
+export function usePatrimonioTi() {
+  return useQuery({ queryKey: chavesTi.patrimonio, queryFn: tiApi.patrimonio, ...opcoes });
+}
+
+/** Depois de gravar qualquer bem: o que mostra patrimônio, responsável, vínculo ou valor recarrega. */
+export function invalidarBens(qc: QueryClient) {
+  for (const k of ['equipamentos', 'ficha', 'resumo', 'alertas', 'patrimonio', 'perifericos', 'periferico', 'alteracoes', 'alteracoes-item']) {
+    qc.invalidateQueries({ queryKey: ['ti', k] });
+  }
+}
+
+export const slugDe: Record<ItemtypeTi, SlugItemTi> = {
+  Computer: 'computador',
+  Monitor: 'monitor',
+  Peripheral: 'periferico',
+  Printer: 'impressora',
+};
+
+/** Nomes do slug no plural, para os cards e o filtro do Patrimônio. */
+export const rotuloSlug: Record<SlugItemTi, { um: string; varios: string }> = {
+  computador: { um: 'PC', varios: 'PCs' },
+  monitor: { um: 'monitor', varios: 'monitores' },
+  periferico: { um: 'periférico', varios: 'periféricos' },
+  impressora: { um: 'impressora', varios: 'impressoras' },
+};
+
+/** Ícone do bem pelo tipo (Mouse, Notebook...), com o itemtype de reserva. */
+export function iconeBem(tipo: string | null | undefined, itemtype: ItemtypeTi): LucideIcon {
+  const t = normalizar(tipo);
+  const pares: [string, LucideIcon][] = [
+    ['teclado', Keyboard],
+    ['keyboard', Keyboard],
+    ['mouse', Mouse],
+    ['headset', Headphones],
+    ['fone', Headphones],
+    ['nobreak', BatteryCharging],
+    ['ups', BatteryCharging],
+    ['dock', Usb],
+    ['webcam', Webcam],
+    ['camera', Webcam],
+    ['cadeira', Armchair],
+    ['celular', Smartphone],
+    ['smartphone', Smartphone],
+    ['notebook', Laptop],
+    ['laptop', Laptop],
+    ['servidor', Server],
+    ['server', Server],
+    ['monitor', Monitor],
+    ['impressora', Printer],
+  ];
+  for (const [chave, icone] of pares) if (t.includes(chave)) return icone;
+  return { Computer: PcCase, Monitor, Printer, Peripheral: Package }[itemtype];
+}
+
+/** O cabeçalho da ficha enquanto ela carrega, quando o PC não está na lista (veio de outra tela). */
+export function equipamentoMinimo(id: number, nome: string, responsavel: string | null): EquipamentoTi {
+  return {
+    id,
+    nome,
+    responsavel: responsavel ? { nome: responsavel, desde: null, observacao: null } : null,
+    usuarioLogado: null,
+    tipo: null,
+    fabricante: null,
+    modelo: null,
+    serie: null,
+    patrimonio: null,
+    estado: null,
+    local: null,
+    sala: null,
+    ultimaColeta: null,
+    ultimoBoot: null,
+    sistema: null,
+    discoUsoPct: null,
+    garantiaAte: null,
+    idadeAnos: null,
+    idadeOrigem: null,
+    status: 'OK',
+    alertas: [],
+  };
 }
 
 /** Quem usa o PC: o responsável do portal ou, sem ele, o último logado (em cinza, com "(logado)"). */

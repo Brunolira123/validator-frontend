@@ -4,8 +4,8 @@ import { mensagemErro } from '../../api/erro';
 import { formatarDataHora } from '../../labels';
 import { Card } from '../Card';
 import { ErrorAlert } from '../ErrorAlert';
-import type { StatusEquipamento } from '../../types/ti';
-import { bolinhaStatus, corUso, eh503, formatarColeta, iconeGrupo, relativo, rotuloStatus } from './comum';
+import type { ItemtypeTi, StatusEquipamento } from '../../types/ti';
+import { bolinhaStatus, corUso, eh503, formatarColeta, iconeBem, iconeGrupo, relativo, rotuloStatus } from './comum';
 
 /** Faixa de quando o backend respondeu com o último cache porque o GLPI falhou. */
 export function FaixaGlpiFora({ fonteDisponivel, atualizadoEm }: { fonteDisponivel?: boolean; atualizadoEm?: string | null }) {
@@ -78,4 +78,9 @@ export function UltimaColeta({ quando }: { quando: string | null }) {
 /** Ícone do grupo de software (o mapa fica em comum.ts). */
 export function IconeGrupo({ grupo, ...props }: { grupo: string } & LucideProps) {
   return createElement(iconeGrupo(grupo), { 'aria-hidden': true, ...props });
+}
+
+/** Ícone do bem pelo tipo (Mouse, Notebook, Monitor...). */
+export function IconeBem({ tipo, itemtype, ...props }: { tipo: string | null | undefined; itemtype: ItemtypeTi } & LucideProps) {
+  return createElement(iconeBem(tipo, itemtype), { 'aria-hidden': true, ...props });
 }

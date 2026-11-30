@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { tempoDesde } from '../../labels';
 import { Card } from '../../components/Card';
-import { FichaEquipamento, FichaPainel } from '../../components/ti/FichaEquipamento';
+import { FichaEquipamento } from '../../components/ti/FichaEquipamento';
 import { ListaPorStatus, MapaEscritorio } from '../../components/ti/MapaEscritorio';
 import { Carregando, ErroTi, FaixaGlpiFora } from '../../components/ti/Partes';
 import {
@@ -42,8 +42,7 @@ export default function TiEscritorio() {
   const resumo = useResumoTi();
   const mapa = useMapaTi();
   const salas = useSalasTi();
-  // Monta só o que aparece: ficha ao lado a partir de 1280px, mapa a partir de 768px, lista no celular
-  const desktop = useLarguraMinima(1280);
+  // Monta só o que aparece: o mapa a partir de 768px, a lista no celular
   const comMapa = useLarguraMinima(768);
   const [abertoId, setAbertoId] = useState<number | null>(null);
 
@@ -126,7 +125,6 @@ export default function TiEscritorio() {
                   destaque={destaque}
                   selecionado={aberto?.id ?? null}
                   onAbrir={abrir}
-                  lateral={desktop && aberto ? <FichaPainel equipamento={aberto} onClose={() => setAbertoId(null)} /> : null}
                 />
             ) : (
               <ListaPorStatus equipamentos={filtrados} onAbrir={abrir} />
@@ -135,8 +133,8 @@ export default function TiEscritorio() {
         </>
       )}
 
-      {/* Antes de xl a ficha abre por cima (tela cheia no celular); no desktop ela fica ao lado do mapa */}
-      <FichaEquipamento equipamento={desktop ? null : aberto} onClose={() => setAbertoId(null)} />
+      {/* Modal centralizado; tela cheia no celular */}
+      <FichaEquipamento equipamento={aberto} onClose={() => setAbertoId(null)} />
     </div>
   );
 }
@@ -158,9 +156,16 @@ function CardsResumo({ r, ativo, onAlternar }: { r: ResumoTi; ativo: ChaveFiltro
     {
       chave: 'idade',
       n: r.comMaisDe5Anos,
-      valor: r.valorParque != null ? formatarMoedaCurta(r.valorParque) : '—',
+      // PCs mais periféricos, monitores e impressoras (null com o GLPI fora e sem cache)
+      valor: r.valorParque != null || r.valorPerifericos != null ? formatarMoedaCurta((r.valorParque ?? 0) + (r.valorPerifericos ?? 0)) : '—',
       rotulo: 'valor do parque',
-      detalhe: `${r.comMaisDe5Anos} ${r.comMaisDe5Anos === 1 ? 'PC' : 'PCs'} com mais de ${IDADE_TROCA} anos`,
+      detalhe: [
+        r.perifericos != null &&
+          `inclui ${r.perifericos} ${r.perifericos === 1 ? 'periférico' : 'periféricos'} (${formatarMoedaCurta(r.valorPerifericos ?? 0)})`,
+        `${r.comMaisDe5Anos} ${r.comMaisDe5Anos === 1 ? 'PC' : 'PCs'} com mais de ${IDADE_TROCA} anos`,
+      ]
+        .filter(Boolean)
+        .join('\n'),
       tom: 'neutro',
     },
   ];
@@ -190,7 +195,7 @@ function CardsResumo({ r, ativo, onAlternar }: { r: ResumoTi; ativo: ChaveFiltro
             {/* O valor em reais é mais comprido: fonte menor para não cortar */}
             <span className={`block truncate font-bold tabular-nums ${typeof c.valor === 'string' ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'}`}>{c.valor}</span>
             <span className="block text-sm leading-snug">{c.rotulo}</span>
-            {c.detalhe && <span className="mt-0.5 block text-xs leading-snug opacity-80">{c.detalhe}</span>}
+            {c.detalhe && <span className="mt-0.5 block whitespace-pre-line text-xs leading-snug opacity-80">{c.detalhe}</span>}
           </button>
         );
       })}

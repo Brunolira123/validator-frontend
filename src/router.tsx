@@ -25,6 +25,7 @@ import Feriados from './pages/projetos/Feriados';
 import { perfisEditores } from './projetos';
 import TiEscritorio from './pages/ti/TiEscritorio';
 import TiEquipamentos from './pages/ti/TiEquipamentos';
+import TiPatrimonio from './pages/ti/TiPatrimonio';
 import TiSoftwares from './pages/ti/TiSoftwares';
 
 const comercial = modulo('comercial');
@@ -106,6 +107,7 @@ export const router = createBrowserRouter([
           { index: true, element: <Navigate to="escritorio" replace /> },
           { path: 'escritorio', element: <TiEscritorio /> },
           { path: 'equipamentos', element: <TiEquipamentos /> },
+          { path: 'patrimonio', element: <TiPatrimonio /> },
           { path: 'softwares', element: <TiSoftwares /> },
         ],
       },

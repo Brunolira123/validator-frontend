@@ -14,6 +14,7 @@ import {
   retryTi,
   STALE_TI,
   useEquipamentosTi,
+  equipamentoMinimo,
 } from '../../components/ti/comum';
 import type { EquipamentoTi, OcorrenciaSoftwareTi, VisaoGeralSoftwaresTi } from '../../types/ti';
 
@@ -198,29 +199,7 @@ export default function TiSoftwares() {
 
 /** Sem a lista (ou PC que saiu dela): a ficha abre com o mínimo e completa ao carregar. */
 function minimo(o: OcorrenciaSoftwareTi): EquipamentoTi {
-  return {
-    id: o.equipamentoId,
-    nome: o.equipamento,
-    responsavel: o.responsavel ? { nome: o.responsavel, desde: null, observacao: null } : null,
-    usuarioLogado: null,
-    tipo: null,
-    fabricante: null,
-    modelo: null,
-    serie: null,
-    patrimonio: null,
-    estado: null,
-    local: null,
-    sala: null,
-    ultimaColeta: null,
-    ultimoBoot: null,
-    sistema: null,
-    discoUsoPct: null,
-    garantiaAte: null,
-    idadeAnos: null,
-    idadeOrigem: null,
-    status: 'OK',
-    alertas: [],
-  };
+  return equipamentoMinimo(o.equipamentoId, o.equipamento, o.responsavel);
 }
 
 function porPrograma(itens: OcorrenciaSoftwareTi[]) {
