@@ -1,8 +1,21 @@
+import { useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
+import {
+  Code,
+  Cpu,
+  Database,
+  FileText,
+  Globe,
+  MonitorSmartphone,
+  Package,
+  Puzzle,
+  Shield,
+  type LucideIcon,
+} from 'lucide-react';
 import { deveRetentar } from '../../api/erro';
 import { tiApi } from '../../api/ti';
-import type { StatusEquipamento, TipoAlertaTi } from '../../types/ti';
+import type { EquipamentoTi, StatusEquipamento, TipoAlertaTi } from '../../types/ti';
 
 /** O inventário do GLPI muda devagar (o backend guarda 5 min de cache). */
 export const STALE_TI = 2 * 60_000;
@@ -10,9 +23,16 @@ export const STALE_TI = 2 * 60_000;
 export const chavesTi = {
   equipamentos: ['ti', 'equipamentos'] as const,
   alertas: ['ti', 'alertas'] as const,
+  resumo: ['ti', 'resumo'] as const,
   mapa: ['ti', 'mapa'] as const,
+  salas: ['ti', 'salas'] as const,
+  estados: ['ti', 'estados'] as const,
+  fichas: (id: number) => ['ti', 'ficha', id] as const,
   ficha: (id: number, incluirSistema: boolean) => ['ti', 'ficha', id, incluirSistema] as const,
+  alteracoes: (id: number) => ['ti', 'alteracoes', id] as const,
+  fornecedores: (busca: string) => ['ti', 'fornecedores', busca] as const,
   softwares: (busca: string, incluirSistema: boolean) => ['ti', 'softwares', busca, incluirSistema] as const,
+  visaoGeral: (incluirSistema: boolean) => ['ti', 'visao-geral', incluirSistema] as const,
 };
 
 /** 503: GLPI não configurado (ou fora do ar sem cache). A tela mostra o aviso no lugar do conteúdo. */
@@ -33,9 +53,69 @@ export function useAlertasTi() {
   return useQuery({ queryKey: chavesTi.alertas, queryFn: tiApi.alertas, ...opcoes });
 }
 
+export function useResumoTi() {
+  return useQuery({ queryKey: chavesTi.resumo, queryFn: tiApi.resumo, ...opcoes });
+}
+
 export function useMapaTi() {
   return useQuery({ queryKey: chavesTi.mapa, queryFn: tiApi.mapa, ...opcoes });
 }
+
+export function useSalasTi() {
+  return useQuery({ queryKey: chavesTi.salas, queryFn: tiApi.salas, ...opcoes });
+}
+
+/** Quem usa o PC: o responsável do portal ou, sem ele, o último logado (em cinza, com "(logado)"). */
+export function pessoaDe(e: Pick<EquipamentoTi, 'responsavel' | 'usuarioLogado'>) {
+  if (e.responsavel?.nome) return { nome: e.responsavel.nome, logado: false };
+  if (e.usuarioLogado) return { nome: e.usuarioLogado, logado: true };
+  return null;
+}
+
+/** A partir de 5 anos o PC entra na lista de troca. */
+export const IDADE_TROCA = 5;
+
+export function rotuloIdade(anos: number) {
+  return anos === 0 ? 'menos de 1 ano' : `${anos} ${anos === 1 ? 'ano' : 'anos'}`;
+}
+
+export const origemIdadeTexto = {
+  COMPRA: 'pela data de compra',
+  BIOS: 'pela data da BIOS (aproximada)',
+} as const;
+
+const moedaFmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
+export function formatarMoeda(v: number) {
+  return moedaFmt.format(v);
+}
+
+/** 48600 → "R$ 48,6 mil"; 1250000 → "R$ 1,25 mi". */
+export function formatarMoedaCurta(v: number) {
+  if (v >= 1_000_000) return `R$ ${(v / 1_000_000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} mi`;
+  if (v >= 10_000) return `R$ ${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil`;
+  return moedaFmt.format(v);
+}
+
+/** Ícone por grupo de software (app.ti.softwares-grupos); grupo novo cai no pacote. */
+const iconesGrupo: Record<string, LucideIcon> = {
+  'Acesso remoto': MonitorSmartphone,
+  Office: FileText,
+  'VR Software': Puzzle,
+  Navegadores: Globe,
+  'Banco de dados': Database,
+  Desenvolvimento: Code,
+  Segurança: Shield,
+  'Drivers e componentes': Cpu,
+};
+
+export function iconeGrupo(grupo: string): LucideIcon {
+  return iconesGrupo[grupo] ?? Package;
+}
+
+export const GRUPO_OUTROS = 'Outros';
+/** Acesso remoto sempre em destaque âmbar. */
+export const GRUPO_ACESSO_REMOTO = 'Acesso remoto';
 
 /** Do mais grave para o menos grave, como a lista deve ser lida. */
 export const ordemStatus: Record<StatusEquipamento, number> = { PROBLEMA: 0, SEM_COLETA: 1, ATENCAO: 2, OK: 3 };
@@ -127,4 +207,17 @@ export function corUso(pct: number) {
 /** Busca sem acento e sem maiúsculas. */
 export function normalizar(s: string | null | undefined) {
   return (s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
+
+/** true a partir de `min-width` (ex.: 1280px, o xl do Tailwind); acompanha o redimensionamento. */
+export function useLarguraMinima(px: number) {
+  const consulta = `(min-width: ${px}px)`;
+  return useSyncExternalStore(
+    (avisar) => {
+      const m = window.matchMedia(consulta);
+      m.addEventListener('change', avisar);
+      return () => m.removeEventListener('change', avisar);
+    },
+    () => window.matchMedia(consulta).matches,
+  );
 }

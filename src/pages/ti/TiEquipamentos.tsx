@@ -4,11 +4,33 @@ import { Monitor, Search } from 'lucide-react';
 import { Card } from '../../components/Card';
 import { FichaEquipamento } from '../../components/ti/FichaEquipamento';
 import { BarraUso, Bolinha, Carregando, ErroTi, FaixaGlpiFora, UltimaColeta } from '../../components/ti/Partes';
-import { corUso, normalizar, ordemStatus, rotuloStatus, statusEmOrdem, useEquipamentosTi } from '../../components/ti/comum';
+import {
+  corUso,
+  IDADE_TROCA,
+  normalizar,
+  ordemStatus,
+  origemIdadeTexto,
+  pessoaDe,
+  rotuloStatus,
+  statusEmOrdem,
+  useEquipamentosTi,
+  useSalasTi,
+} from '../../components/ti/comum';
 import type { EquipamentoTi, StatusEquipamento } from '../../types/ti';
 
+// Nome | Responsável | Sala | Modelo (sistema embaixo) | Patrimônio | Idade | Disco | Coleta | Status
 const colunas =
-  'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_5rem_minmax(0,1fr)_minmax(0,1.1fr)_6.5rem_5.5rem_9.5rem]';
+  'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_6rem_minmax(0,1.2fr)_5.5rem_4rem_5.5rem_4.5rem_6rem]';
+
+const SEM_SALA = 'sem';
+
+/** Rótulo curto para caber na coluna. */
+const statusCurto: Record<StatusEquipamento, string> = {
+  PROBLEMA: 'Problema',
+  SEM_COLETA: 'Sem coleta',
+  ATENCAO: 'Atenção',
+  OK: 'OK',
+};
 
 const tomChip: Record<StatusEquipamento, string> = {
   PROBLEMA: 'border-red-200 bg-red-50 text-red-700',
@@ -21,9 +43,11 @@ const tomChip: Record<StatusEquipamento, string> = {
 export default function TiEquipamentos() {
   const [params, setParams] = useSearchParams();
   const { data, isLoading, error } = useEquipamentosTi();
-  const [aberto, setAberto] = useState<EquipamentoTi | null>(null);
+  const salas = useSalasTi();
+  const [abertoId, setAbertoId] = useState<number | null>(null);
   const busca = params.get('q') ?? '';
   const status = params.get('status') as StatusEquipamento | null;
+  const sala = params.get('sala');
 
   const mudar = (chave: string, valor: string | null) =>
     setParams(
@@ -37,14 +61,16 @@ export default function TiEquipamentos() {
     );
 
   const todos = data?.itens ?? [];
+  const aberto = todos.find((e) => e.id === abertoId) ?? null;
   const termo = normalizar(busca.trim());
   const linhas = todos
     .filter((e) => !status || e.status === status)
+    .filter((e) => !sala || (sala === SEM_SALA ? !e.sala : String(e.sala?.id) === sala))
     .filter(
       (e) =>
         !termo ||
-        [e.nome, e.usuario, e.modelo, e.fabricante, e.serie, e.patrimonio, e.sistema, e.local].some((v) =>
-          normalizar(v).includes(termo),
+        [e.nome, e.responsavel?.nome, e.usuarioLogado, e.modelo, e.fabricante, e.serie, e.patrimonio, e.sistema, e.sala?.nome].some(
+          (v) => normalizar(v).includes(termo),
         ),
     )
     .sort((a, b) => ordemStatus[a.status] - ordemStatus[b.status] || a.nome.localeCompare(b.nome, 'pt-BR'));
@@ -59,17 +85,36 @@ export default function TiEquipamentos() {
       {data && <FaixaGlpiFora fonteDisponivel={data.fonteDisponivel} atualizadoEm={data.atualizadoEm} />}
 
       {data && todos.length > 0 && (
-        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="relative lg:w-80">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" aria-hidden="true" />
-            <input
-              type="search"
-              value={busca}
-              onChange={(ev) => mudar('q', ev.target.value || null)}
-              placeholder="Nome, usuário, modelo, série..."
-              aria-label="Buscar equipamento"
-              className="w-full min-h-11 md:min-h-9 rounded-lg border border-neutral-300 bg-white pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-vr-500"
-            />
+        <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="relative sm:w-72">
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" aria-hidden="true" />
+              <input
+                type="search"
+                value={busca}
+                onChange={(ev) => mudar('q', ev.target.value || null)}
+                placeholder="Nome, responsável, modelo, série..."
+                aria-label="Buscar equipamento"
+                className="w-full min-h-11 rounded-lg border border-neutral-300 bg-white pl-9 pr-3 text-sm md:min-h-9 focus:outline-none focus:ring-2 focus:ring-vr-500"
+              />
+            </div>
+            <select
+              value={sala ?? ''}
+              onChange={(ev) => mudar('sala', ev.target.value || null)}
+              aria-label="Filtrar por sala"
+              className="min-h-11 rounded-lg border border-neutral-300 bg-white px-3 text-sm md:min-h-9 focus:outline-none focus:ring-2 focus:ring-vr-500 sm:w-48"
+            >
+              <option value="">Todas as salas</option>
+              {(salas.data ?? [])
+                .slice()
+                .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.nome}
+                  </option>
+                ))}
+              <option value={SEM_SALA}>Sem sala</option>
+            </select>
           </div>
           <div role="group" aria-label="Filtrar por status" className="flex flex-wrap gap-2">
             {statusEmOrdem.map((s) => {
@@ -81,7 +126,7 @@ export default function TiEquipamentos() {
                   type="button"
                   aria-pressed={ativo}
                   onClick={() => mudar('status', ativo ? null : s)}
-                  className={`inline-flex min-h-11 md:min-h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500 focus-visible:ring-offset-1 ${
+                  className={`inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm transition-colors md:min-h-9 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500 focus-visible:ring-offset-1 ${
                     ativo ? 'border-neutral-800 bg-neutral-800 text-white' : `${tomChip[s]} hover:brightness-95`
                   } ${n === 0 && !ativo ? 'opacity-60' : ''}`}
                 >
@@ -112,13 +157,14 @@ export default function TiEquipamentos() {
         <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-card">
           <div
             aria-hidden="true"
-            className={`hidden lg:grid ${colunas} gap-3 border-b border-neutral-200 bg-neutral-50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-neutral-500`}
+            className={`hidden gap-3 border-b border-neutral-200 bg-neutral-50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-neutral-500 lg:grid ${colunas}`}
           >
             <span>Nome</span>
-            <span>Usuário</span>
-            <span>Tipo</span>
+            <span>Responsável</span>
+            <span>Sala</span>
             <span>Modelo</span>
-            <span>Sistema</span>
+            <span>Patrimônio</span>
+            <span>Idade</span>
             <span>Disco</span>
             <span>Coleta</span>
             <span>Status</span>
@@ -126,68 +172,95 @@ export default function TiEquipamentos() {
           <ul className="divide-y divide-neutral-100">
             {linhas.map((e) => (
               <li key={e.id}>
-                <Linha e={e} onAbrir={() => setAberto(e)} />
+                <Linha e={e} onAbrir={() => setAbertoId(e.id)} />
               </li>
             ))}
           </ul>
         </div>
       )}
 
-      <FichaEquipamento equipamento={aberto} onClose={() => setAberto(null)} />
+      <FichaEquipamento equipamento={aberto} onClose={() => setAbertoId(null)} />
     </div>
   );
 }
 
 function Linha({ e, onAbrir }: { e: EquipamentoTi; onAbrir: () => void }) {
-  // Na tabela só o modelo; o fabricante vai no tooltip
   const modelo = [e.fabricante, e.modelo].filter(Boolean).join(' ');
+  const pessoa = pessoaDe(e);
+  const velho = e.idadeAnos != null && e.idadeAnos >= IDADE_TROCA;
   return (
     <button
       type="button"
       onClick={onAbrir}
-      className={`grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 px-4 py-3 text-left text-sm hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vr-500 lg:items-center ${colunas}`}
+      className={`grid w-full grid-cols-2 gap-x-3 gap-y-1 px-4 py-3 text-left text-sm hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vr-500 lg:items-center ${colunas}`}
     >
-      <span title={e.nome} className="min-w-0 truncate font-semibold text-neutral-900">{e.nome}</span>
+      <span className="min-w-0" title={e.nome}>
+        <span className="block truncate font-semibold text-neutral-900">{e.nome}</span>
+        {e.tipo && <span className="hidden truncate text-xs text-neutral-500 lg:block">{e.tipo}</span>}
+      </span>
       {/* No celular o status vai à direita do nome; na tabela, na última coluna */}
-      <span className="lg:order-last">
-        <StatusTexto status={e.status} />
+      <span className="justify-self-end lg:order-last lg:justify-self-auto">
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-neutral-700" title={rotuloStatus[e.status]}>
+          <Bolinha status={e.status} />
+          {statusCurto[e.status]}
+        </span>
       </span>
-      <span className="col-span-2 min-w-0 truncate text-neutral-700 lg:col-span-1">
-        {e.usuario ?? <span className="text-neutral-400">sem usuário</span>}
-        {e.usuario && e.usuarioOrigem === 'LOGADO' && <span className="text-neutral-400"> (logado)</span>}
+      <span className="col-span-2 min-w-0 truncate lg:col-span-1">
+        {pessoa ? (
+          pessoa.logado ? (
+            <span className="text-neutral-400" title="Sem responsável cadastrado: último usuário logado">
+              {pessoa.nome} (logado)
+            </span>
+          ) : (
+            <span className="text-neutral-800">{pessoa.nome}</span>
+          )
+        ) : (
+          <span className="text-neutral-400">sem responsável</span>
+        )}
       </span>
-      <span className="hidden truncate text-neutral-600 lg:block">{e.tipo ?? '—'}</span>
-      <span title={modelo || undefined} className="col-span-2 min-w-0 truncate text-neutral-600 lg:col-span-1">
-        {e.modelo ?? e.fabricante ?? '—'}
+      <span className="min-w-0 truncate text-neutral-600">
+        {e.sala ? (
+          <span className="inline-flex max-w-full items-center gap-1.5">
+            <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: e.sala.cor ?? '#64748B' }} />
+            <span className="truncate">{e.sala.nome}</span>
+          </span>
+        ) : (
+          <span className="text-neutral-400">sem sala</span>
+        )}
       </span>
-      <span title={e.sistema ?? undefined} className="col-span-2 min-w-0 truncate text-neutral-600 lg:col-span-1">
-        {e.sistema ?? '—'}
+      <span className="min-w-0 text-right lg:text-left" title={[modelo, e.sistema].filter(Boolean).join(' · ') || undefined}>
+        <span className="block truncate text-neutral-700">{e.modelo ?? e.fabricante ?? '—'}</span>
+        <span className="block truncate text-xs text-neutral-500">{e.sistema ?? ''}</span>
+      </span>
+      <span className="min-w-0 truncate">
+        <span className="text-xs text-neutral-500 lg:hidden">patrimônio </span>
+        {e.patrimonio ? (
+          <span className="font-mono text-xs text-neutral-700">{e.patrimonio}</span>
+        ) : (
+          <span className="text-xs font-semibold text-amber-700">sem</span>
+        )}
+      </span>
+      <span
+        className={`text-right text-xs tabular-nums lg:text-left ${velho ? 'font-semibold text-amber-800' : 'text-neutral-600'}`}
+        title={e.idadeOrigem ? origemIdadeTexto[e.idadeOrigem] : undefined}
+      >
+        <span className="font-normal text-neutral-500 lg:hidden">idade </span>
+        {e.idadeAnos != null ? `${e.idadeAnos} ${e.idadeAnos === 1 ? 'ano' : 'anos'}` : '—'}
       </span>
       <span className="col-span-2 flex items-center gap-2 lg:col-span-1">
         {e.discoUsoPct != null ? (
           <>
             <BarraUso pct={e.discoUsoPct} className="w-full max-w-40 flex-1" />
-            <span className={`w-9 shrink-0 text-right text-xs font-semibold tabular-nums ${corUso(e.discoUsoPct).texto}`}>
-              {e.discoUsoPct}%
-            </span>
+            <span className={`w-8 shrink-0 text-right text-xs font-semibold tabular-nums ${corUso(e.discoUsoPct).texto}`}>{e.discoUsoPct}%</span>
           </>
         ) : (
           <span className="text-neutral-400">—</span>
         )}
       </span>
-      <span className="col-span-2 text-xs text-neutral-500 lg:col-span-1 lg:text-sm">
+      <span className="text-xs text-neutral-500">
         <span className="lg:hidden">coleta </span>
         <UltimaColeta quando={e.ultimaColeta} />
       </span>
     </button>
-  );
-}
-
-function StatusTexto({ status }: { status: StatusEquipamento }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-neutral-700">
-      <Bolinha status={status} />
-      {rotuloStatus[status]}
-    </span>
   );
 }

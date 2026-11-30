@@ -1,12 +1,49 @@
 import { useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Lock, LockOpen, Search } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  AppWindow,
+  Battery,
+  ChevronDown,
+  ChevronRight,
+  CircleDot,
+  Cpu,
+  Gpu,
+  HardDrive,
+  Lock,
+  LockOpen,
+  MemoryStick,
+  Monitor,
+  Pencil,
+  Search,
+  ShieldCheck,
+  Tag,
+  UserRound,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { tiApi } from '../../api/ti';
 import { formatarData } from '../../labels';
 import { Drawer } from '../Drawer';
-import type { EquipamentoTi, FichaEquipamentoTi, StatusEquipamento, VolumeTi } from '../../types/ti';
-import { chavesTi, corUso, retryTi, formatarColeta, formatarMb, normalizar, rotuloStatus, seloStatus, STALE_TI } from './comum';
-import { BarraUso, Bolinha, Carregando, ErroTi, FaixaGlpiFora, UltimaColeta } from './Partes';
+import type { EquipamentoTi, FichaEquipamentoTi, StatusEquipamento, TipoEventoTi, VolumeTi } from '../../types/ti';
+import {
+  chavesTi,
+  formatarColeta,
+  formatarMb,
+  formatarMoeda,
+  GRUPO_ACESSO_REMOTO,
+  GRUPO_OUTROS,
+  IDADE_TROCA,
+  normalizar,
+  origemIdadeTexto,
+  pessoaDe,
+  retryTi,
+  rotuloIdade,
+  rotuloStatus,
+  seloStatus,
+  STALE_TI,
+} from './comum';
+import { EditarPatrimonio } from './EditarPatrimonio';
+import { BarraUso, Bolinha, Carregando, ErroTi, FaixaGlpiFora, IconeGrupo, UltimaColeta } from './Partes';
 
 interface Props {
   /** O item da lista: o cabeçalho aparece na hora, enquanto a ficha carrega. */
@@ -14,18 +51,43 @@ interface Props {
   onClose: () => void;
 }
 
-/** Ficha do computador. Tela cheia no celular, painel lateral a partir de `sm`. */
+/** Ficha em painel sobreposto: tela cheia no celular, lateral a partir de `sm`. */
 export function FichaEquipamento({ equipamento, onClose }: Props) {
   return (
     <Drawer open={!!equipamento} onClose={onClose} title={equipamento?.nome ?? 'Equipamento'}>
-      {/* key: trocar de PC zera a busca e o "mostrar do sistema" */}
-      {equipamento && <Conteudo key={equipamento.id} resumo={equipamento} />}
+      {/* key: trocar de PC zera a aba, a busca e o "mostrar do sistema" */}
+      {equipamento && <FichaConteudo key={equipamento.id} resumo={equipamento} />}
     </Drawer>
   );
 }
 
-function Conteudo({ resumo }: { resumo: EquipamentoTi }) {
+/** Ficha numa coluna ao lado do mapa (desktop do Escritório). */
+export function FichaPainel({ equipamento, onClose }: { equipamento: EquipamentoTi; onClose: () => void }) {
+  return (
+    <section
+      aria-label={`Ficha de ${equipamento.nome}`}
+      className="relative rounded-xl border border-neutral-200 bg-white p-4 shadow-card sm:p-5"
+    >
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Fechar a ficha"
+        className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-50 hover:text-neutral-600"
+      >
+        <X size={18} />
+      </button>
+      <FichaConteudo key={equipamento.id} resumo={equipamento} mostrarNome />
+    </section>
+  );
+}
+
+type Aba = 'resumo' | 'hardware' | 'softwares' | 'rede' | 'historico';
+
+function FichaConteudo({ resumo, mostrarNome = false }: { resumo: EquipamentoTi; mostrarNome?: boolean }) {
+  const queryClient = useQueryClient();
   const [incluirSistema, setIncluirSistema] = useState(false);
+  const [aba, setAba] = useState<Aba>('resumo');
+  const [editando, setEditando] = useState(false);
   const { data: ficha, isLoading, error, isPlaceholderData } = useQuery({
     queryKey: chavesTi.ficha(resumo.id, incluirSistema),
     queryFn: () => tiApi.ficha(resumo.id, incluirSistema),
@@ -36,10 +98,30 @@ function Conteudo({ resumo }: { resumo: EquipamentoTi }) {
   });
   const e = ficha ?? resumo;
 
+  const salvo = (nova: FichaEquipamentoTi) => {
+    // A resposta é a ficha sem os softwares do sistema; a outra variante recarrega quando for aberta
+    queryClient.setQueryData(chavesTi.ficha(resumo.id, false), nova);
+    queryClient.invalidateQueries({ queryKey: chavesTi.ficha(resumo.id, true) });
+    queryClient.invalidateQueries({ queryKey: chavesTi.alteracoes(resumo.id) });
+    queryClient.invalidateQueries({ queryKey: chavesTi.equipamentos });
+    queryClient.invalidateQueries({ queryKey: chavesTi.resumo });
+    queryClient.invalidateQueries({ queryKey: chavesTi.alertas });
+    queryClient.invalidateQueries({ queryKey: ['ti', 'softwares'] });
+  };
+
+  const abas: { id: Aba; rotulo: string }[] = [
+    { id: 'resumo', rotulo: 'Resumo' },
+    { id: 'hardware', rotulo: 'Hardware' },
+    { id: 'softwares', rotulo: ficha ? `Softwares · ${ficha.softwares.length}` : 'Softwares' },
+    { id: 'rede', rotulo: 'Rede' },
+    { id: 'historico', rotulo: 'Histórico' },
+  ];
+
   return (
-    <div className="space-y-6">
-      <Cabecalho e={e} />
+    <div className="space-y-4">
+      <Cabecalho e={e} mostrarNome={mostrarNome} onEditar={ficha ? () => setEditando(true) : undefined} />
       {ficha && <FaixaGlpiFora fonteDisponivel={ficha.fonteDisponivel} atualizadoEm={ficha.atualizadoEm} />}
+      <MiniCards e={e} />
       <Alertas e={e} />
 
       {isLoading && <Carregando texto="Carregando a ficha..." />}
@@ -47,41 +129,64 @@ function Conteudo({ resumo }: { resumo: EquipamentoTi }) {
 
       {ficha && (
         <>
-          <Hardware f={ficha} />
-          <Volumes discos={ficha.discos} />
-          <SistemaRede f={ficha} />
-          <Aquisicao f={ficha} />
-          <Softwares
-            f={ficha}
-            incluirSistema={incluirSistema}
-            carregando={isPlaceholderData}
-            onIncluirSistema={setIncluirSistema}
-          />
+          <div role="tablist" aria-label="Partes da ficha" className="flex flex-wrap gap-1.5">
+            {abas.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                role="tab"
+                id={`aba-${a.id}`}
+                aria-selected={aba === a.id}
+                aria-controls={`painel-${a.id}`}
+                onClick={() => setAba(a.id)}
+                className={`min-h-11 rounded-lg border px-3 text-sm font-medium transition-colors md:min-h-9 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500 ${
+                  aba === a.id
+                    ? 'border-neutral-900 bg-neutral-900 text-white'
+                    : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
+                }`}
+              >
+                {a.rotulo}
+              </button>
+            ))}
+          </div>
+
+          <div role="tabpanel" id={`painel-${aba}`} aria-labelledby={`aba-${aba}`} className="space-y-5">
+            {aba === 'resumo' && (
+              <AbaResumo f={ficha} onSoftwares={() => setAba('softwares')} onEditar={() => setEditando(true)} />
+            )}
+            {aba === 'hardware' && <AbaHardware f={ficha} />}
+            {aba === 'softwares' && (
+              <AbaSoftwares
+                f={ficha}
+                incluirSistema={incluirSistema}
+                carregando={isPlaceholderData}
+                onIncluirSistema={setIncluirSistema}
+              />
+            )}
+            {aba === 'rede' && <AbaRede f={ficha} />}
+            {aba === 'historico' && <AbaHistorico f={ficha} />}
+          </div>
         </>
       )}
+
+      {editando && ficha && <EditarPatrimonio ficha={ficha} onClose={() => setEditando(false)} onSalvo={salvo} />}
     </div>
   );
 }
 
-function Secao({ titulo, children, extra }: { titulo: string; children: ReactNode; extra?: ReactNode }) {
-  return (
-    <section>
-      <div className="mb-2 flex items-baseline justify-between gap-2">
-        <h3 className="text-sm font-semibold text-neutral-900">{titulo}</h3>
-        {extra}
-      </div>
-      {children}
-    </section>
-  );
+// ---------- Partes comuns ----------
+
+function Titulo({ children }: { children: ReactNode }) {
+  return <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-500">{children}</h3>;
 }
 
 /** Linha rótulo/valor; some sem valor. */
 function Linha({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   if (children == null || children === '' || children === false) return null;
   return (
-    <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-3 py-1 text-sm">
+    <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 py-1 text-sm">
       <dt className="text-neutral-500">{rotulo}</dt>
-      <dd className="text-neutral-900 break-words">{children}</dd>
+      <dd className="break-words text-neutral-900">{children}</dd>
     </div>
   );
 }
@@ -90,36 +195,11 @@ function Vazio({ children }: { children: ReactNode }) {
   return <p className="text-sm text-neutral-500">{children}</p>;
 }
 
-function Cabecalho({ e }: { e: EquipamentoTi }) {
-  const modelo = [e.fabricante, e.modelo].filter(Boolean).join(' ');
+function Selo({ tom, children, title }: { tom: string; children: ReactNode; title?: string }) {
   return (
-    <div>
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusSelo status={e.status} />
-        {e.tipo && <span className="text-xs text-neutral-500">{e.tipo}</span>}
-      </div>
-      <p className="mt-2 text-base font-semibold text-neutral-900">
-        {e.usuario ?? <span className="font-normal text-neutral-500">Sem usuário</span>}
-        {e.usuario && e.usuarioOrigem === 'LOGADO' && (
-          <span className="ml-1 text-sm font-normal text-neutral-500" title="Quem estava logado na última coleta do agente">
-            (logado)
-          </span>
-        )}
-      </p>
-      <dl className="mt-2">
-        <Linha rotulo="Modelo">{modelo || null}</Linha>
-        <Linha rotulo="Série">{e.serie && <span className="font-mono">{e.serie}</span>}</Linha>
-        <Linha rotulo="Patrimônio">
-          {e.patrimonio ? <span className="font-mono">{e.patrimonio}</span> : <span className="text-amber-700">não cadastrado</span>}
-        </Linha>
-        <Linha rotulo="Local">{e.local}</Linha>
-        <Linha rotulo="Última coleta">
-          <UltimaColeta quando={e.ultimaColeta} />
-          {e.ultimaColeta && <span className="text-neutral-500"> · {formatarColeta(e.ultimaColeta)}</span>}
-        </Linha>
-        <Linha rotulo="Último boot">{e.ultimoBoot && formatarColeta(e.ultimoBoot)}</Linha>
-      </dl>
-    </div>
+    <span title={title} className={`inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-semibold ${tom}`}>
+      {children}
+    </span>
   );
 }
 
@@ -132,149 +212,253 @@ function StatusSelo({ status }: { status: StatusEquipamento }) {
   );
 }
 
+// ---------- Cabeçalho ----------
+
+function Cabecalho({ e, mostrarNome, onEditar }: { e: EquipamentoTi; mostrarNome: boolean; onEditar?: () => void }) {
+  const modelo = [e.fabricante, e.modelo].filter(Boolean).join(' ');
+  const partes = [modelo || null, e.serie && `série ${e.serie}`].filter(Boolean).join(' · ');
+  return (
+    <div className={mostrarNome ? 'pr-8' : ''}>
+      <div className="flex flex-wrap items-center gap-2">
+        {mostrarNome && <h2 className="break-all text-lg font-bold text-neutral-900">{e.nome}</h2>}
+        <StatusSelo status={e.status} />
+        {e.estado && <span className="text-xs text-neutral-500">{e.estado}</span>}
+      </div>
+      <p className="mt-1 text-sm text-neutral-600">
+        {partes}
+        {partes && ' · '}
+        {e.patrimonio ? (
+          <span>patrimônio {e.patrimonio}</span>
+        ) : (
+          <span className="font-semibold text-amber-700">sem patrimônio</span>
+        )}
+      </p>
+      {onEditar && (
+        <button
+          type="button"
+          onClick={onEditar}
+          className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-neutral-100 px-3 text-sm font-semibold text-neutral-800 hover:bg-neutral-200 md:min-h-8 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500"
+        >
+          <Pencil size={14} aria-hidden="true" />
+          Editar patrimônio
+        </button>
+      )}
+    </div>
+  );
+}
+
+function MiniCard({ rotulo, children, title }: { rotulo: string; children: ReactNode; title?: string }) {
+  return (
+    <div title={title} className="min-w-0 rounded-lg border border-neutral-200 px-3 py-2">
+      <p className="text-xs text-neutral-500">{rotulo}</p>
+      <div className="mt-0.5 truncate text-sm font-semibold text-neutral-900">{children}</div>
+    </div>
+  );
+}
+
+function MiniCards({ e }: { e: EquipamentoTi }) {
+  const pessoa = pessoaDe(e);
+  const detalheResponsavel = e.responsavel
+    ? [e.responsavel.desde && `desde ${formatarData(e.responsavel.desde)}`, e.responsavel.observacao].filter(Boolean).join(' · ')
+    : pessoa?.logado
+      ? 'Sem responsável cadastrado: último usuário logado'
+      : '';
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <MiniCard rotulo="Responsável" title={detalheResponsavel || undefined}>
+        {pessoa ? (
+          pessoa.logado ? (
+            <span className="font-normal text-neutral-500">
+              {pessoa.nome} <span className="text-xs">(logado)</span>
+            </span>
+          ) : (
+            pessoa.nome
+          )
+        ) : (
+          <span className="font-normal text-neutral-400">—</span>
+        )}
+      </MiniCard>
+      <MiniCard rotulo="Sala">{e.sala ? e.sala.nome : <span className="font-normal text-neutral-400">sem sala</span>}</MiniCard>
+      <MiniCard rotulo="Idade" title={e.idadeOrigem ? origemIdadeTexto[e.idadeOrigem] : undefined}>
+        {e.idadeAnos != null ? (
+          <span className="flex items-center gap-1.5">
+            {rotuloIdade(e.idadeAnos)}
+            {e.idadeAnos >= IDADE_TROCA && <Selo tom="bg-amber-100 text-amber-800">trocar</Selo>}
+          </span>
+        ) : (
+          <span className="font-normal text-neutral-400">desconhecida</span>
+        )}
+      </MiniCard>
+      <MiniCard rotulo="Última coleta">
+        <UltimaColeta quando={e.ultimaColeta} />
+      </MiniCard>
+    </div>
+  );
+}
+
 function Alertas({ e }: { e: EquipamentoTi }) {
   if (e.alertas.length === 0) return null;
   return (
-    <Secao titulo="Alertas">
-      <ul className="space-y-1.5">
-        {e.alertas.map((a) => (
-          <li
-            key={`${a.tipo}-${a.mensagem}`}
-            className={`rounded-lg border px-3 py-2 text-sm ${
-              a.nivel === 'PROBLEMA' ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900'
-            }`}
-          >
-            {a.mensagem}
-          </li>
-        ))}
-      </ul>
-    </Secao>
+    <ul className="space-y-1.5" aria-label="Alertas">
+      {e.alertas.map((a) => (
+        <li
+          key={`${a.tipo}-${a.mensagem}`}
+          className={`rounded-lg border px-3 py-2 text-sm ${
+            a.nivel === 'PROBLEMA' ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900'
+          }`}
+        >
+          {a.mensagem}
+        </li>
+      ))}
+    </ul>
   );
 }
 
-function Hardware({ f }: { f: FichaEquipamentoTi }) {
-  const h = f.hardware;
-  const cpu = h?.processador;
-  const mem = h?.memoria;
-  const bat = h?.bateria;
+// ---------- Aba Resumo ----------
+
+function CardIcone({ icone: Icone, titulo, children }: { icone: LucideIcon; titulo: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex min-w-0 items-start gap-3">
+      <span className="shrink-0 rounded-lg bg-vr-50 p-2 text-vr-600">
+        <Icone size={18} aria-hidden="true" />
+      </span>
+      <div className="min-w-0">
+        <p className="break-words text-sm font-semibold text-neutral-900">{titulo}</p>
+        {children && <div className="mt-0.5 text-xs text-neutral-500">{children}</div>}
+      </div>
+    </div>
+  );
+}
+
+function SimNao({ valor, sim, nao }: { valor: boolean | null; sim: string; nao: string }) {
+  if (valor == null) return null;
+  return <Selo tom={valor ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-700'}>{valor ? sim : nao}</Selo>;
+}
+
+/** "DDR4 - 3200 - SODIMM" → "DDR4". */
+function tipoMemoria(tipo: string | null | undefined) {
+  return tipo?.split(' - ')[0]?.trim() || null;
+}
+
+function ghz(mhz: number) {
+  return `${(mhz / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} GHz`;
+}
+
+function AbaResumo({ f, onSoftwares, onEditar }: { f: FichaEquipamentoTi; onSoftwares: () => void; onEditar: () => void }) {
+  const cpu = f.hardware?.processador;
+  const mem = f.hardware?.memoria;
   const pentes = mem?.pentes ?? [];
-  const discos = h?.discosFisicos ?? [];
-  if (!cpu?.modelo && !mem?.totalMb && discos.length === 0 && !bat) {
-    return (
-      <Secao titulo="Hardware">
-        <Vazio>O agente ainda não mandou o hardware.</Vazio>
-      </Secao>
-    );
-  }
-  return (
-    <Secao titulo="Hardware">
-      <dl>
-        <Linha rotulo="Processador">
-          {cpu?.modelo && (
-            <>
-              {cpu.modelo}
-              {(cpu.nucleos || cpu.frequenciaMhz) && (
-                <span className="block text-xs text-neutral-500">
-                  {[
-                    cpu.nucleos && `${cpu.nucleos} núcleos`,
-                    cpu.frequenciaMhz && `${(cpu.frequenciaMhz / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} GHz`,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-              )}
-            </>
-          )}
-        </Linha>
-        <Linha rotulo="Memória">
-          {mem?.totalMb != null && (
-            <>
-              {formatarMb(mem.totalMb)}
-              {pentes.length > 0 && (
-                <ul className="mt-0.5 text-xs text-neutral-500">
-                  {pentes.map((p, i) => (
-                    <li key={i}>
-                      {formatarMb(p.tamanhoMb)}
-                      {p.tipo && ` · ${p.tipo}`}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          )}
-        </Linha>
-        <Linha rotulo={discos.length > 1 ? 'Discos físicos' : 'Disco físico'}>
-          {discos.length > 0 && (
-            <ul>
-              {discos.map((d, i) => (
-                <li key={i}>
-                  {formatarMb(d.capacidadeMb)}
-                  {d.modelo && <span className="text-neutral-500"> · {d.modelo}</span>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Linha>
-        <Linha rotulo="Bateria">
-          {bat && (
-            <>
-              {bat.modelo ?? 'Bateria'}
-              <span className="block text-xs text-neutral-500">
-                {[
-                  bat.capacidadeRealMwh != null && `${bat.capacidadeRealMwh.toLocaleString('pt-BR')} mWh reais`,
-                  bat.fabricadaEm && `fabricada em ${formatarData(bat.fabricadaEm)}`,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
-            </>
-          )}
-        </Linha>
-      </dl>
-    </Secao>
-  );
-}
+  const so = f.sistemaOperacional;
+  const av = f.antivirus[0];
+  const videos = f.hardware?.placasVideo ?? [];
+  const mesmoTamanho = pentes.length > 0 && pentes.every((p) => p.tamanhoMb === pentes[0].tamanhoMb);
 
-function Volumes({ discos }: { discos: VolumeTi[] }) {
   return (
-    <Secao titulo="Volumes">
-      {discos.length === 0 ? (
-        <Vazio>Nenhum volume informado.</Vazio>
-      ) : (
-        <ul className="space-y-3">
-          {discos.map((v, i) => (
-            <Volume key={`${v.nome}-${v.pontoMontagem}-${i}`} v={v} />
-          ))}
-        </ul>
-      )}
-    </Secao>
-  );
-}
-
-function Volume({ v }: { v: VolumeTi }) {
-  const cinza = !v.monitorado;
-  const rotulo = v.pontoMontagem ?? v.nome ?? 'Volume';
-  const pct = v.usoPct;
-  const usado = v.totalMb != null && v.livreMb != null ? v.totalMb - v.livreMb : null;
-  return (
-    <li className={cinza ? 'text-neutral-400' : ''}>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-        <span className={`font-semibold ${cinza ? 'text-neutral-500' : 'text-neutral-900'}`}>{rotulo}</span>
-        {v.nome && v.pontoMontagem && v.nome !== v.pontoMontagem && <span className="text-xs truncate">{v.nome}</span>}
-        {v.sistemaArquivos && <span className="text-xs">{v.sistemaArquivos}</span>}
-        <Cripto v={v} />
-        {cinza && <span className="text-xs italic">não monitorado</span>}
-        {pct != null && (
-          <span className={`ml-auto text-xs font-semibold tabular-nums ${cinza ? '' : corUso(pct).texto}`}>{pct}%</span>
+    <>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {cpu?.modelo && (
+          <CardIcone icone={Cpu} titulo={cpu.modelo}>
+            {[cpu.nucleos && `${cpu.nucleos} núcleos`, cpu.frequenciaMhz && ghz(cpu.frequenciaMhz)].filter(Boolean).join(' · ')}
+          </CardIcone>
+        )}
+        {mem?.totalMb != null && (
+          <CardIcone icone={MemoryStick} titulo={[formatarMb(mem.totalMb), tipoMemoria(pentes[0]?.tipo)].filter(Boolean).join(' ')}>
+            {pentes.length > 0 &&
+              [
+                mesmoTamanho ? `${pentes.length} × ${formatarMb(pentes[0].tamanhoMb)}` : pentes.map((p) => formatarMb(p.tamanhoMb)).join(' + '),
+                `${pentes.length} ${pentes.length === 1 ? 'slot ocupado' : 'slots ocupados'}`,
+              ].join(' · ')}
+          </CardIcone>
+        )}
+        {(so?.nome || f.sistema) && (
+          <CardIcone
+            icone={AppWindow}
+            titulo={so?.nome ? [[so.nome, so.edicao].filter(Boolean).join(' '), so.versao].filter(Boolean).join(' · ') : f.sistema}
+          >
+            {so && [so.build && `build ${so.build}`, so.instaladoEm && `instalado ${formatarData(so.instaladoEm)}`].filter(Boolean).join(' · ')}
+          </CardIcone>
+        )}
+        {av ? (
+          <CardIcone icone={ShieldCheck} titulo={av.nome ?? 'Antivírus'}>
+            <span className="mt-0.5 flex flex-wrap gap-1">
+              <SimNao valor={av.ativo} sim="ativo" nao="inativo" />
+              <SimNao valor={av.atualizado} sim="atualizado" nao="desatualizado" />
+            </span>
+          </CardIcone>
+        ) : (
+          <CardIcone icone={ShieldCheck} titulo="Sem antivírus informado" />
+        )}
+        {videos.length > 0 && (
+          <CardIcone icone={Gpu} titulo={videos[0].modelo ?? 'Placa de vídeo'}>
+            {[videos[0].memoriaMb != null && formatarMb(videos[0].memoriaMb), videos.length > 1 && `+${videos.length - 1} placa`]
+              .filter(Boolean)
+              .join(' · ')}
+          </CardIcone>
         )}
       </div>
-      {pct != null && <BarraUso pct={pct} cinza={cinza} className="mt-1" />}
-      {v.totalMb != null && (
-        <p className="mt-0.5 text-xs tabular-nums text-neutral-500">
-          {usado != null ? `${formatarMb(usado)} de ${formatarMb(v.totalMb)}` : formatarMb(v.totalMb)}
-          {v.livreMb != null && ` · ${formatarMb(v.livreMb)} livres`}
-        </p>
-      )}
+
+      <section>
+        <Titulo>Discos</Titulo>
+        <Discos discos={f.discos} />
+      </section>
+
+      <SoftwaresQueImportam f={f} onSoftwares={onSoftwares} />
+
+      <section>
+        <Titulo>Aquisição</Titulo>
+        <Aquisicao f={f} onEditar={onEditar} />
+      </section>
+    </>
+  );
+}
+
+function ordemVolume(v: VolumeTi) {
+  return v.monitorado ? 0 : v.nuvem ? 1 : 2;
+}
+
+function Discos({ discos }: { discos: VolumeTi[] }) {
+  if (discos.length === 0) return <Vazio>Nenhum volume informado.</Vazio>;
+  const lista = [...discos].sort((a, b) => ordemVolume(a) - ordemVolume(b));
+  return (
+    <ul className="grid gap-2 sm:grid-cols-2">
+      {lista.map((v, i) => (
+        <DiscoCard key={`${v.nome}-${v.pontoMontagem}-${i}`} v={v} />
+      ))}
+    </ul>
+  );
+}
+
+function tomPct(pct: number, neutro: boolean) {
+  if (neutro) return 'bg-neutral-100 text-neutral-600';
+  if (pct >= 90) return 'bg-red-100 text-red-700';
+  if (pct >= 75) return 'bg-amber-100 text-amber-800';
+  return 'bg-neutral-100 text-neutral-700';
+}
+
+function DiscoCard({ v }: { v: VolumeTi }) {
+  // Nuvem e não monitorados não alertam: barra e número neutros
+  const neutro = !v.monitorado;
+  const apagado = neutro && !v.nuvem;
+  const pct = v.usoPct;
+  const rotulo = v.pontoMontagem ?? v.nome ?? 'Volume';
+  return (
+    <li className={`min-w-0 rounded-lg border border-neutral-200 p-3 ${apagado ? 'bg-neutral-50' : ''}`}>
+      <p className="flex flex-wrap items-center gap-1.5 text-sm">
+        <span className={`font-bold ${apagado ? 'text-neutral-500' : 'text-neutral-900'}`}>{rotulo}</span>
+        {v.nome && v.pontoMontagem && v.nome !== v.pontoMontagem && <span className="min-w-0 truncate text-neutral-600">{v.nome}</span>}
+        {pct != null && <Selo tom={tomPct(pct, neutro)}>{pct}%</Selo>}
+        <Cripto v={v} />
+        {v.nuvem && <Selo tom="bg-sky-100 text-sky-800">nuvem</Selo>}
+      </p>
+      {pct != null && <BarraUso pct={pct} cinza={neutro} className="mt-2" />}
+      <p className={`mt-1 text-xs tabular-nums ${apagado ? 'text-neutral-400' : 'text-neutral-500'}`}>
+        {v.livreMb != null && v.totalMb != null
+          ? `${formatarMb(v.livreMb)} livres de ${formatarMb(v.totalMb)}`
+          : v.totalMb != null
+            ? formatarMb(v.totalMb)
+            : '—'}
+        {apagado && ' · não monitorado'}
+      </p>
     </li>
   );
 }
@@ -285,130 +469,205 @@ function Cripto({ v }: { v: VolumeTi }) {
   const nome = c.ferramenta ?? 'BitLocker';
   if (c.status === 'NAO_CRIPTOGRAFADO') {
     return (
-      <span className="inline-flex items-center gap-1 rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-600">
-        <LockOpen size={12} aria-hidden="true" />
+      <Selo tom="bg-neutral-100 font-normal text-neutral-600">
+        <LockOpen size={11} aria-hidden="true" />
         sem {nome}
-      </span>
+      </Selo>
     );
   }
   const parcial = c.status === 'PARCIAL';
   return (
-    <span
-      title={c.algoritmo ?? undefined}
-      className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-semibold ${
-        parcial ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'
-      }`}
-    >
-      <Lock size={12} aria-hidden="true" />
+    <Selo tom={parcial ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'} title={c.algoritmo ?? undefined}>
+      <Lock size={11} aria-hidden="true" />
       {nome}
       {parcial && ' parcial'}
-    </span>
+    </Selo>
   );
 }
 
-function SimNao({ valor, sim, nao }: { valor: boolean | null; sim: string; nao: string }) {
-  if (valor == null) return <span className="text-xs text-neutral-400">{sim}: não informado</span>;
+function SoftwaresQueImportam({ f, onSoftwares }: { f: FichaEquipamentoTi; onSoftwares: () => void }) {
+  const grupos = Object.entries(f.contagemPorGrupo).filter(([g, n]) => g !== GRUPO_OUTROS && n > 0);
+  const outros = f.contagemPorGrupo[GRUPO_OUTROS] ?? 0;
+  if (grupos.length === 0 && outros === 0) return null;
+  const remotos = [...new Set(f.softwares.filter((s) => s.grupo === GRUPO_ACESSO_REMOTO).map((s) => s.nome))];
+  const chip =
+    'inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500';
   return (
-    <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${valor ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-700'}`}>
-      {valor ? sim : nao}
-    </span>
+    <section>
+      <Titulo>Softwares que importam</Titulo>
+      <div className="flex flex-wrap gap-1.5">
+        {grupos.map(([g, n]) => {
+          const remoto = g === GRUPO_ACESSO_REMOTO;
+          return (
+            <button
+              key={g}
+              type="button"
+              onClick={onSoftwares}
+              className={`${chip} ${remoto ? 'border-amber-300 bg-amber-50 font-semibold text-amber-900' : 'border-neutral-200 bg-neutral-50 text-neutral-700'}`}
+            >
+              <IconeGrupo grupo={g} size={13} className="shrink-0" />
+              <span className="truncate">
+                {g} · {remoto && remotos.length > 0 ? remotos.join(', ') : n}
+              </span>
+            </button>
+          );
+        })}
+        {outros > 0 && (
+          <button type="button" onClick={onSoftwares} className={`${chip} border-neutral-200 bg-white text-neutral-600`}>
+            + {outros} outros
+          </button>
+        )}
+      </div>
+    </section>
   );
 }
 
-function SistemaRede({ f }: { f: FichaEquipamentoTi }) {
-  const so = f.sistemaOperacional;
-  return (
-    <>
-      <Secao titulo="Sistema">
-        {so?.nome ? (
-          <dl>
-            {/* "Microsoft Windows 11 Pro · 25H2 · build 26200.9974": só as partes que vieram (edicao costuma ser null) */}
-            <Linha rotulo="Sistema">
-              {[[so.nome, so.edicao].filter(Boolean).join(' '), so.versao, so.build && `build ${so.build}`]
-                .filter(Boolean)
-                .join(' · ')}
-            </Linha>
-            <Linha rotulo="Arquitetura">{so.arquitetura}</Linha>
-            <Linha rotulo="Kernel">{so.kernel}</Linha>
-            <Linha rotulo="Instalado em">{so.instaladoEm && formatarData(so.instaladoEm)}</Linha>
-          </dl>
-        ) : (
-          <Vazio>{f.sistema ?? 'Sistema não informado.'}</Vazio>
-        )}
-      </Secao>
-
-      <Secao titulo="Antivírus">
-        {f.antivirus.length === 0 ? (
-          <Vazio>Nenhum antivírus informado pelo agente.</Vazio>
-        ) : (
-          <ul className="space-y-2">
-            {f.antivirus.map((a, i) => (
-              <li key={i} className="text-sm">
-                <p className="text-neutral-900">
-                  {a.nome ?? 'Antivírus'}
-                  {a.versao && <span className="text-neutral-500"> {a.versao}</span>}
-                </p>
-                <p className="mt-1 flex flex-wrap gap-1.5">
-                  <SimNao valor={a.ativo} sim="ativo" nao="inativo" />
-                  <SimNao valor={a.atualizado} sim="atualizado" nao="desatualizado" />
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Secao>
-
-      <Secao titulo="Rede">
-        {f.rede.length === 0 ? (
-          <Vazio>Nenhuma interface informada.</Vazio>
-        ) : (
-          <ul className="space-y-2">
-            {f.rede.map((r, i) => (
-              <li key={i} className="text-sm">
-                <p className="text-neutral-900 break-words">
-                  {r.nome ?? 'Interface'}
-                  {r.tipo && <span className="text-neutral-500"> · {r.tipo}</span>}
-                </p>
-                <p className="text-xs text-neutral-500 font-mono break-all">
-                  {[r.mac, ...r.ips].filter(Boolean).join(' · ') || '—'}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Secao>
-    </>
-  );
-}
-
-const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-
-function Aquisicao({ f }: { f: FichaEquipamentoTi }) {
+function aquisicaoVazia(f: FichaEquipamentoTi) {
   const a = f.aquisicao;
-  const vazia =
-    !a || (!a.dataCompra && !a.fornecedor && !a.notaFiscal && a.valor == null && !a.garantiaAte && !a.garantiaVitalicia);
   return (
-    <Secao titulo="Aquisição">
-      {vazia ? (
-        <p className="rounded-lg border border-dashed border-neutral-300 px-3 py-2.5 text-sm text-neutral-600">
-          Patrimônio não cadastrado. Cadastre no GLPI.
-        </p>
-      ) : (
-        <dl>
-          <Linha rotulo="Compra">{a.dataCompra && formatarData(a.dataCompra)}</Linha>
-          <Linha rotulo="Fornecedor">{a.fornecedor}</Linha>
-          <Linha rotulo="Nota fiscal">{a.notaFiscal}</Linha>
-          <Linha rotulo="Valor">{a.valor != null && moeda.format(a.valor)}</Linha>
-          <Linha rotulo="Garantia">
-            {a.garantiaVitalicia ? 'vitalícia' : a.garantiaAte ? `até ${formatarData(a.garantiaAte)}` : null}
-          </Linha>
-        </dl>
-      )}
-    </Secao>
+    !a ||
+    (!a.dataCompra && !a.fornecedor && !a.notaFiscal && a.valor == null && !a.garantiaInicio && !a.garantiaMeses && !a.garantiaVitalicia)
   );
 }
 
-function Softwares({
+function Aquisicao({ f, onEditar }: { f: FichaEquipamentoTi; onEditar: () => void }) {
+  const a = f.aquisicao;
+  if (!a || aquisicaoVazia(f)) {
+    return (
+      <p className="rounded-lg border border-dashed border-neutral-300 px-3 py-2.5 text-sm text-neutral-600">
+        Sem dados de compra.{' '}
+        <button type="button" onClick={onEditar} className="font-semibold text-vr-700 hover:underline">
+          Cadastrar patrimônio →
+        </button>
+      </p>
+    );
+  }
+  return (
+    <dl>
+      <Linha rotulo="Compra">{a.dataCompra && formatarData(a.dataCompra)}</Linha>
+      <Linha rotulo="Fornecedor">{a.fornecedor}</Linha>
+      <Linha rotulo="Nota fiscal">{a.notaFiscal}</Linha>
+      <Linha rotulo="Valor">{a.valor != null && formatarMoeda(a.valor)}</Linha>
+      <Linha rotulo="Garantia">
+        {a.garantiaVitalicia
+          ? 'vitalícia'
+          : a.garantiaAte
+            ? `até ${formatarData(a.garantiaAte)}${a.garantiaMeses ? ` (${a.garantiaMeses} meses)` : ''}`
+            : a.garantiaMeses
+              ? `${a.garantiaMeses} meses`
+              : null}
+      </Linha>
+    </dl>
+  );
+}
+
+// ---------- Aba Hardware ----------
+
+function AbaHardware({ f }: { f: FichaEquipamentoTi }) {
+  const h = f.hardware;
+  if (!h) return <Vazio>O agente ainda não mandou o hardware.</Vazio>;
+  const { processador: cpu, memoria: mem, bateria: bat, firmware: bios } = h;
+  return (
+    <dl>
+      <Linha rotulo="Processador">
+        {cpu?.modelo && (
+          <>
+            {cpu.modelo}
+            <span className="block text-xs text-neutral-500">
+              {[cpu.nucleos && `${cpu.nucleos} núcleos`, cpu.frequenciaMhz && ghz(cpu.frequenciaMhz)].filter(Boolean).join(' · ')}
+            </span>
+          </>
+        )}
+      </Linha>
+      <Linha rotulo="Memória">
+        {mem?.totalMb != null && (
+          <>
+            {formatarMb(mem.totalMb)}
+            {mem.pentes.length > 0 && (
+              <ul className="mt-0.5 text-xs text-neutral-500">
+                {mem.pentes.map((p, i) => (
+                  <li key={i}>
+                    {formatarMb(p.tamanhoMb)}
+                    {p.tipo && ` · ${p.tipo}`}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </Linha>
+      <Linha rotulo={h.discosFisicos.length > 1 ? 'Discos físicos' : 'Disco físico'}>
+        {h.discosFisicos.length > 0 && (
+          <ul className="space-y-0.5">
+            {h.discosFisicos.map((d, i) => (
+              <li key={i} className="flex flex-wrap items-center gap-1.5">
+                <HardDrive size={13} className="text-neutral-400" aria-hidden="true" />
+                {formatarMb(d.capacidadeMb)}
+                {d.tipo && <Selo tom="bg-neutral-100 text-neutral-700">{d.tipo}</Selo>}
+                {d.modelo && <span className="text-neutral-500">{d.modelo}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Linha>
+      <Linha rotulo="Vídeo">
+        {h.placasVideo.length > 0 && (
+          <ul>
+            {h.placasVideo.map((v, i) => (
+              <li key={i}>
+                {v.modelo ?? 'Placa de vídeo'}
+                {v.memoriaMb != null && <span className="text-neutral-500"> · {formatarMb(v.memoriaMb)}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Linha>
+      <Linha rotulo="BIOS">
+        {bios && (bios.versao || bios.data || bios.nome) && (
+          <>
+            {[bios.fabricante, bios.versao ?? bios.nome].filter(Boolean).join(' ')}
+            {bios.data && <span className="block text-xs text-neutral-500">de {formatarData(bios.data)}</span>}
+          </>
+        )}
+      </Linha>
+      <Linha rotulo="Bateria">
+        {bat && (
+          <span className="flex items-start gap-1.5">
+            <Battery size={14} className="mt-0.5 shrink-0 text-neutral-400" aria-hidden="true" />
+            <span>
+              {bat.modelo ?? 'Bateria'}
+              <span className="block text-xs text-neutral-500">
+                {[
+                  bat.capacidadeRealMwh != null && `${bat.capacidadeRealMwh.toLocaleString('pt-BR')} mWh reais`,
+                  bat.fabricadaEm && `fabricada em ${formatarData(bat.fabricadaEm)}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </span>
+          </span>
+        )}
+      </Linha>
+      <Linha rotulo={h.monitores.length > 1 ? 'Monitores' : 'Monitor'}>
+        {h.monitores.length > 0 && (
+          <ul>
+            {h.monitores.map((m, i) => (
+              <li key={i} className="flex items-center gap-1.5">
+                <Monitor size={13} className="text-neutral-400" aria-hidden="true" />
+                {[m.fabricante, m.nome].filter(Boolean).join(' ') || 'Monitor'}
+                {m.polegadas != null && <span className="text-neutral-500"> · {m.polegadas.toLocaleString('pt-BR')}"</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Linha>
+    </dl>
+  );
+}
+
+// ---------- Aba Softwares ----------
+
+function AbaSoftwares({
   f,
   incluirSistema,
   carregando,
@@ -420,22 +679,22 @@ function Softwares({
   onIncluirSistema: (v: boolean) => void;
 }) {
   const [busca, setBusca] = useState('');
+  // Recolhido por padrão só o Outros; a escolha da pessoa vale enquanto a ficha estiver aberta
+  const [abertos, setAbertos] = useState<Record<string, boolean>>({});
   const termo = normalizar(busca.trim());
-  const lista = [...f.softwares]
-    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
-    .filter((s) => !termo || normalizar(s.nome).includes(termo));
-  const total = f.softwares.length;
+  const filtrados = f.softwares.filter((s) => !termo || normalizar(s.nome).includes(termo));
+
+  // Ordem dos grupos: a do backend (contagemPorGrupo), depois algum que só apareceu na lista, Outros por último
+  const ordem = [...Object.keys(f.contagemPorGrupo)];
+  for (const s of f.softwares) if (!ordem.includes(s.grupo)) ordem.push(s.grupo);
+  ordem.sort((a, b) => Number(a === GRUPO_OUTROS) - Number(b === GRUPO_OUTROS));
+  const grupos = ordem
+    .map((g) => ({ g, itens: filtrados.filter((s) => s.grupo === g).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')) }))
+    .filter((x) => x.itens.length > 0);
 
   return (
-    <Secao
-      titulo="Softwares"
-      extra={
-        <span className="text-xs text-neutral-500 tabular-nums">
-          {termo ? `${lista.length} de ${total}` : `${total} ${total === 1 ? 'programa' : 'programas'}`}
-        </span>
-      }
-    >
-      <div className="relative mb-2">
+    <>
+      <div className="relative">
         <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" aria-hidden="true" />
         <input
           type="search"
@@ -443,27 +702,52 @@ function Softwares({
           onChange={(ev) => setBusca(ev.target.value)}
           placeholder="Buscar programa"
           aria-label="Buscar programa nesta máquina"
-          className="w-full min-h-11 md:min-h-9 rounded-lg border border-neutral-300 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-vr-500"
+          className="w-full min-h-11 rounded-lg border border-neutral-300 pl-9 pr-3 text-sm md:min-h-9 focus:outline-none focus:ring-2 focus:ring-vr-500"
         />
       </div>
-      {lista.length === 0 ? (
+      <p className="text-xs tabular-nums text-neutral-500">
+        {termo ? `${filtrados.length} de ${f.softwares.length} programas` : `${f.softwares.length} programas`}
+        {!incluirSistema && f.softwaresOcultos > 0 && ' · componentes do sistema ocultos'}
+      </p>
+
+      {grupos.length === 0 ? (
         <Vazio>{termo ? 'Nenhum programa com esse nome.' : 'Nenhum programa informado.'}</Vazio>
       ) : (
-        <ul className={`divide-y divide-neutral-100 rounded-lg border border-neutral-200 ${carregando ? 'opacity-60' : ''}`}>
-          {lista.map((s, i) => (
-            <li key={`${s.nome}-${s.versao}-${i}`} className="flex items-baseline justify-between gap-3 px-3 py-1.5 text-sm">
-              <span className="min-w-0 break-words text-neutral-900">{s.nome}</span>
-              <span className="shrink-0 font-mono text-xs text-neutral-500">{s.versao ?? ''}</span>
-            </li>
-          ))}
-        </ul>
+        <div className={`space-y-2 ${carregando ? 'opacity-60' : ''}`}>
+          {grupos.map(({ g, itens }) => {
+            const aberto = termo ? true : (abertos[g] ?? g !== GRUPO_OUTROS);
+              const remoto = g === GRUPO_ACESSO_REMOTO;
+            return (
+              <div key={g} className={`rounded-lg border ${remoto ? 'border-amber-300 bg-amber-50/60' : 'border-neutral-200'}`}>
+                <button
+                  type="button"
+                  aria-expanded={aberto}
+                  onClick={() => setAbertos((a) => ({ ...a, [g]: !aberto }))}
+                  className="flex w-full min-h-11 items-center gap-2 px-3 text-left text-sm font-semibold text-neutral-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vr-500"
+                >
+                  {aberto ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
+                  <IconeGrupo grupo={g} size={15} className={remoto ? 'text-amber-700' : 'text-neutral-500'} />
+                  <span className="flex-1">{g}</span>
+                  <span className="text-xs font-normal tabular-nums text-neutral-500">{itens.length}</span>
+                </button>
+                {aberto && (
+                  <ul className="divide-y divide-neutral-100 border-t border-neutral-100">
+                    {itens.map((s, i) => (
+                      <li key={`${s.nome}-${s.versao}-${i}`} className="flex items-baseline justify-between gap-3 px-3 py-1.5 text-sm">
+                        <span className="min-w-0 break-words text-neutral-800">{s.nome}</span>
+                        <span className="shrink-0 font-mono text-xs text-neutral-500">{s.versao ?? ''}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+        </div>
       )}
+
       {!incluirSistema && f.softwaresOcultos > 0 && (
-        <button
-          type="button"
-          onClick={() => onIncluirSistema(true)}
-          className="mt-2 min-h-11 md:min-h-0 text-sm font-medium text-vr-700 hover:underline"
-        >
+        <button type="button" onClick={() => onIncluirSistema(true)} className="min-h-11 text-sm font-medium text-vr-700 hover:underline md:min-h-0">
           mostrar {f.softwaresOcultos} do sistema
         </button>
       )}
@@ -472,11 +756,88 @@ function Softwares({
           type="button"
           onClick={() => onIncluirSistema(false)}
           disabled={carregando}
-          className="mt-2 min-h-11 md:min-h-0 text-sm font-medium text-vr-700 hover:underline disabled:opacity-50"
+          className="min-h-11 text-sm font-medium text-vr-700 hover:underline disabled:opacity-50 md:min-h-0"
         >
           {carregando ? 'Carregando os do sistema...' : 'ocultar os do sistema'}
         </button>
       )}
-    </Secao>
+    </>
+  );
+}
+
+// ---------- Aba Rede ----------
+
+function AbaRede({ f }: { f: FichaEquipamentoTi }) {
+  if (f.rede.length === 0) return <Vazio>Nenhuma interface com IP informada.</Vazio>;
+  return (
+    <ul className="space-y-3">
+      {f.rede.map((r, i) => (
+        <li key={i} className="rounded-lg border border-neutral-200 p-3 text-sm">
+          <p className="break-words font-semibold text-neutral-900">
+            {r.nome ?? 'Interface'}
+            {r.tipo && <span className="font-normal text-neutral-500"> · {r.tipo}</span>}
+          </p>
+          <p className="mt-0.5 break-all font-mono text-sm text-neutral-800">
+            {r.ipv4.length > 0 ? r.ipv4.join(', ') : <span className="font-sans text-neutral-500">sem IPv4</span>}
+          </p>
+          {/* IPv6 e MAC ficam escondidos: quase nunca é o que se procura */}
+          {(r.mac || r.ipv6.length > 0) && (
+            <details className="mt-1 text-xs text-neutral-500">
+              <summary className="cursor-pointer select-none py-1 hover:text-neutral-700">detalhes</summary>
+              <dl className="mt-1 space-y-0.5 break-all font-mono">
+                {r.mac && (
+                  <div>
+                    <dt className="inline font-sans">MAC </dt>
+                    <dd className="inline">{r.mac}</dd>
+                  </div>
+                )}
+                {r.ipv6.map((ip) => (
+                  <div key={ip}>
+                    <dt className="inline font-sans">IPv6 </dt>
+                    <dd className="inline">{ip}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ---------- Aba Histórico ----------
+
+const iconeEvento: Record<TipoEventoTi, LucideIcon> = {
+  COMPONENTE: Cpu,
+  USUARIO: UserRound,
+  PATRIMONIO: Tag,
+  OUTRO: CircleDot,
+};
+
+function AbaHistorico({ f }: { f: FichaEquipamentoTi }) {
+  if (f.historico.length === 0) return <Vazio>Nenhum evento registrado.</Vazio>;
+  return (
+    <ol className="space-y-4 border-l border-neutral-200 pl-5 ml-2.5">
+      {f.historico.map((h, i) => {
+        const Icone = iconeEvento[h.tipo] ?? CircleDot;
+        return (
+          <li key={`${h.em}-${i}`} className="relative">
+            <span className="absolute -left-[31px] top-0 flex h-5 w-5 items-center justify-center rounded-full bg-vr-50 text-vr-600 ring-4 ring-white">
+              <Icone size={12} aria-hidden="true" />
+            </span>
+            <p className="break-words text-sm text-neutral-900">{h.descricao}</p>
+            <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-neutral-500">
+              <time dateTime={h.em}>{formatarColeta(h.em)}</time>
+              {h.origem === 'PORTAL' ? (
+                <Selo tom="bg-vr-50 text-vr-700">Portal{h.usuario ? ` · ${h.usuario}` : ''}</Selo>
+              ) : (
+                h.usuario && <span>· {h.usuario}</span>
+              )}
+            </p>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
