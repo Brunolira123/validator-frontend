@@ -9,6 +9,7 @@ import { Button } from '../Button';
 import { ErrorAlert } from '../ErrorAlert';
 import { Modal } from '../Modal';
 import type { FichaEquipamentoTi, SlugItemTi } from '../../types/ti';
+import { BotaoEtiqueta, BotaoTermo } from './Documentos';
 import { chavesTi, formatarColeta, formatarMoeda, invalidarBens, retryTi, STALE_TI } from './comum';
 import { campo, diferencas, doAlvo, mensagemGlpi, type AlvoPatrimonio, type FormPatrimonio, type MudaForm } from './patrimonioForm';
 
@@ -187,6 +188,13 @@ export function EditarPatrimonio({ alvo, onClose, onSalvo }: Props) {
         className="flex min-h-full flex-col"
       >
         <div className="flex-1 space-y-6 p-4 sm:p-6">
+          {/* O computador tem os botões na ficha; os outros bens, aqui */}
+          {alvo.tipo !== 'computador' && (
+            <div className="flex flex-wrap gap-2">
+              <BotaoEtiqueta tipo={alvo.tipo} id={alvo.id} nome={alvo.nome} />
+              <BotaoTermo tipo={alvo.tipo} id={alvo.id} nome={alvo.nome} temResponsavel={!!alvo.responsavel?.nome} />
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <Campo rotulo="Patrimônio" id={`${ids}-pat`}>
               <input id={`${ids}-pat`} value={form.patrimonio} onChange={(e) => muda('patrimonio', e.target.value)} maxLength={255} className={campo} placeholder="Ex.: 000143" />

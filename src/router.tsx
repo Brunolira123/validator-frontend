@@ -26,6 +26,7 @@ import { perfisEditores } from './projetos';
 import TiEscritorio from './pages/ti/TiEscritorio';
 import TiEquipamentos from './pages/ti/TiEquipamentos';
 import TiPatrimonio from './pages/ti/TiPatrimonio';
+import TiItem from './pages/ti/TiItem';
 import TiSoftwares from './pages/ti/TiSoftwares';
 
 const comercial = modulo('comercial');
@@ -109,6 +110,8 @@ export const router = createBrowserRouter([
           { path: 'equipamentos', element: <TiEquipamentos /> },
           { path: 'patrimonio', element: <TiPatrimonio /> },
           { path: 'softwares', element: <TiSoftwares /> },
+          // QR das etiquetas: abre o Patrimônio com o item
+          { path: 'item/:tipo/:id', element: <TiItem /> },
         ],
       },
 

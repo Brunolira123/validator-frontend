@@ -1,6 +1,7 @@
 
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { useAuthStore } from '../stores/authStore';
+import { comVoltar } from '../voltar';
 
 
 const api = axios.create({
@@ -13,7 +14,7 @@ let refreshingPromise: Promise<string> | null = null;
 
 function encerrarSessao() {
   useAuthStore.getState().logout();
-  window.location.href = '/login';
+  window.location.href = comVoltar(window.location.pathname + window.location.search);
 }
 
 api.interceptors.request.use((config: InternalAxiosRequestConfig) => {

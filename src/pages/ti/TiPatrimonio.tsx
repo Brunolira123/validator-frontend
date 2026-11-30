@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
-import { Download, Package, Plus, Search } from 'lucide-react';
+import { Download, Package, Plus, Printer, Search } from 'lucide-react';
 import { tiApi } from '../../api/ti';
 import { mensagemErroBlob } from '../../api/projetos';
 import { formatarData } from '../../labels';
@@ -14,33 +14,44 @@ import { NovoPeriferico } from '../../components/ti/NovoPeriferico';
 import { EditarItem } from '../../components/ti/Perifericos';
 import { Carregando, ErroTi, FaixaGlpiFora, IconeBem } from '../../components/ti/Partes';
 import {
+  baixarArquivo,
   equipamentoMinimo,
   formatarMoeda,
   formatarMoedaCurta,
+  hojeIso,
   normalizar,
   rotuloSlug,
   slugDe,
   useEquipamentosTi,
+  useMudarParams,
   usePatrimonioTi,
   useSalasTi,
 } from '../../components/ti/comum';
-import type { FiltroPatrimonioTi, ItemPatrimonioTi, SlugItemTi } from '../../types/ti';
+import type { FiltroPatrimonioTi, ItemPatrimonioTi, RefItemTi, SlugItemTi } from '../../types/ti';
 
 const SLUGS: SlugItemTi[] = ['computador', 'monitor', 'periferico', 'impressora'];
 const ITEMTYPE = { computador: 'Computer', monitor: 'Monitor', periferico: 'Peripheral', impressora: 'Printer' } as const;
 const ehSlug = (v: string | null): v is SlugItemTi => !!v && (SLUGS as string[]).includes(v);
 
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = hojeIso;
+
+/** "computador:14": a chave da seleção, o formato das etiquetas e o ?item= do link direto (QR). */
+const chaveDe = (i: { itemtype: ItemPatrimonioTi['itemtype']; id: number }) => `${slugDe[i.itemtype]}:${i.id}`;
+
+function lerItem(v: string | null): RefItemTi | null {
+  const m = v?.match(/^([a-z]+):(\d{1,9})$/);
+  return m && ehSlug(m[1]) ? { tipo: m[1], id: Number(m[2]) } : null;
+}
 
 /** TI Interna → Patrimônio: todos os bens do GLPI (PCs, monitores, periféricos e impressoras). */
 export default function TiPatrimonio() {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const mudarParams = useMudarParams();
   const { data, isLoading, error } = usePatrimonioTi();
   const equipamentos = useEquipamentosTi();
   const salas = useSalasTi();
-  const [pcAberto, setPcAberto] = useState<ItemPatrimonioTi | null>(null);
-  const [itemAberto, setItemAberto] = useState<ItemPatrimonioTi | null>(null);
   const [novo, setNovo] = useState(false);
+  const [selecionados, setSelecionados] = useState<ReadonlySet<string>>(() => new Set());
 
   const tipo = params.get('tipo');
   const sala = params.get('sala');
@@ -48,12 +59,7 @@ export default function TiPatrimonio() {
   const semPatrimonio = params.get('sem') === '1';
 
   // Parte da URL atual, não dos params do último render: dois filtros mudados em seguida não se apagam
-  const mudar = (chave: string, valor: string | null) => {
-    const n = new URLSearchParams(window.location.search);
-    if (valor) n.set(chave, valor);
-    else n.delete(chave);
-    setParams(n, { replace: true });
-  };
+  const mudar = (chave: string, valor: string | null) => mudarParams({ [chave]: valor });
 
   const todos = data?.itens ?? [];
   const termo = normalizar(responsavel.trim());
@@ -92,10 +98,50 @@ export default function TiPatrimonio() {
   });
   const [erroExportar, setErroExportar] = useState<string | null>(null);
 
-  const abrir = (i: ItemPatrimonioTi) => (i.itemtype === 'Computer' ? setPcAberto(i) : setItemAberto(i));
-  const pc = pcAberto
-    ? (equipamentos.data?.itens.find((e) => e.id === pcAberto.id) ?? equipamentoMinimo(pcAberto.id, pcAberto.nome, pcAberto.responsavel?.nome ?? null))
-    : null;
+  // O item aberto fica na URL (?item=computador:14): é o que o QR das etiquetas abre, via /ti/item/:tipo/:id
+  const aberto = lerItem(params.get('item'));
+  const abrir = (i: ItemPatrimonioTi) => mudar('item', chaveDe(i));
+  const fechar = () => mudar('item', null);
+  const daLista = aberto ? todos.find((i) => slugDe[i.itemtype] === aberto.tipo && i.id === aberto.id) : undefined;
+  // Pelo link, a ficha e o editor abrem antes da lista chegar (ou com o item fora dela): o nome vem depois
+  const nomeAberto = daLista?.nome ?? (aberto ? `${rotuloSlug[aberto.tipo].um[0].toUpperCase()}${rotuloSlug[aberto.tipo].um.slice(1)} #${aberto.id}` : '');
+  const pc =
+    aberto?.tipo === 'computador'
+      ? (equipamentos.data?.itens.find((e) => e.id === aberto.id) ??
+        equipamentoMinimo(aberto.id, nomeAberto, daLista?.responsavel?.nome ?? null))
+      : null;
+
+  // Seleção para as etiquetas: sobrevive aos filtros; sai na ordem da tela
+  const selecionadosEmOrdem = todos
+    .filter((i) => selecionados.has(chaveDe(i)))
+    .sort((a, b) => SLUGS.indexOf(slugDe[a.itemtype]) - SLUGS.indexOf(slugDe[b.itemtype]) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  const foraDoFiltro = selecionadosEmOrdem.filter((i) => !linhas.includes(i)).length;
+  const alternar = (i: ItemPatrimonioTi) =>
+    setSelecionados((s) => {
+      const n = new Set(s);
+      const k = chaveDe(i);
+      if (n.has(k)) n.delete(k);
+      else n.add(k);
+      return n;
+    });
+  const todosFiltradosMarcados = linhas.length > 0 && linhas.every((i) => selecionados.has(chaveDe(i)));
+  const alternarFiltrados = () =>
+    setSelecionados((s) => {
+      const n = new Set(s);
+      for (const i of linhas) {
+        if (todosFiltradosMarcados) n.delete(chaveDe(i));
+        else n.add(chaveDe(i));
+      }
+      return n;
+    });
+  const etiquetas = useMutation({
+    mutationFn: () => tiApi.etiquetasPdf(selecionadosEmOrdem.map((i) => ({ tipo: slugDe[i.itemtype], id: i.id }))),
+    onSuccess: (blob) => {
+      baixarArquivo(blob, `etiquetas-${hoje()}.pdf`);
+      toast(`PDF com ${selecionadosEmOrdem.length} ${selecionadosEmOrdem.length === 1 ? 'etiqueta' : 'etiquetas'} baixado`);
+    },
+    onError: async (e) => toast(await mensagemErroBlob(e, 'Erro ao gerar as etiquetas'), 'erro'),
+  });
 
   return (
     <div className="min-w-0">
@@ -209,7 +255,8 @@ export default function TiPatrimonio() {
             {filtrando && (
               <button
                 type="button"
-                onClick={() => setParams({}, { replace: true })}
+                // O item aberto (?item=) fica: só os filtros saem
+                onClick={() => mudarParams({ tipo: null, sala: null, resp: null, sem: null })}
                 className="min-h-11 text-left text-sm font-medium text-vr-700 hover:underline md:min-h-9 lg:ml-auto"
               >
                 Limpar filtros
@@ -226,8 +273,18 @@ export default function TiPatrimonio() {
             </Card>
           ) : (
             <>
-              <Tabela linhas={linhas} onAbrir={abrir} />
-              <Cartoes linhas={linhas} onAbrir={abrir} />
+              <BarraSelecao
+                marcados={selecionadosEmOrdem.length}
+                foraDoFiltro={foraDoFiltro}
+                todos={todosFiltradosMarcados}
+                algum={linhas.some((i) => selecionados.has(chaveDe(i)))}
+                imprimindo={etiquetas.isPending}
+                onTodos={alternarFiltrados}
+                onLimpar={() => setSelecionados(new Set())}
+                onImprimir={() => etiquetas.mutate()}
+              />
+              <Tabela linhas={linhas} onAbrir={abrir} selecionados={selecionados} onSelecionar={alternar} />
+              <Cartoes linhas={linhas} onAbrir={abrir} selecionados={selecionados} onSelecionar={alternar} />
               <p className="mt-3 text-sm text-neutral-500">
                 {linhas.length} {linhas.length === 1 ? 'bem' : 'bens'}
                 {filtrando && ` de ${todos.length}`} · {formatarMoeda(valorFiltrado)}
@@ -237,15 +294,9 @@ export default function TiPatrimonio() {
         </>
       )}
 
-      <FichaEquipamento equipamento={pc} onClose={() => setPcAberto(null)} />
-      {itemAberto && (
-        <EditarItem
-          key={`${itemAberto.itemtype}-${itemAberto.id}`}
-          itemtype={itemAberto.itemtype}
-          id={itemAberto.id}
-          nome={itemAberto.nome}
-          onClose={() => setItemAberto(null)}
-        />
+      <FichaEquipamento equipamento={pc} onClose={fechar} />
+      {aberto && aberto.tipo !== 'computador' && (
+        <EditarItem key={`${aberto.tipo}-${aberto.id}`} itemtype={ITEMTYPE[aberto.tipo]} id={aberto.id} nome={nomeAberto} onClose={fechar} />
       )}
       {novo && <NovoPeriferico onClose={() => setNovo(false)} />}
     </div>
@@ -357,16 +408,75 @@ function Garantia({ ate }: { ate: string | null }) {
   );
 }
 
+interface PropsSelecao {
+  selecionados: ReadonlySet<string>;
+  onSelecionar: (i: ItemPatrimonioTi) => void;
+}
+
+const caixa = 'h-4 w-4 cursor-pointer rounded border-neutral-300 text-vr-600 focus:ring-vr-500';
+
+/** "Selecionar todos (filtrados)" e o botão das etiquetas, logo acima da lista. */
+function BarraSelecao({
+  marcados,
+  foraDoFiltro,
+  todos,
+  algum,
+  imprimindo,
+  onTodos,
+  onLimpar,
+  onImprimir,
+}: {
+  marcados: number;
+  foraDoFiltro: number;
+  todos: boolean;
+  algum: boolean;
+  imprimindo: boolean;
+  onTodos: () => void;
+  onLimpar: () => void;
+  onImprimir: () => void;
+}) {
+  return (
+    <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-neutral-700 md:min-h-9 lg:pl-4">
+        <input
+          type="checkbox"
+          checked={todos}
+          // Parte dos filtrados marcada: o traço do meio
+          ref={(el) => {
+            if (el) el.indeterminate = algum && !todos;
+          }}
+          onChange={onTodos}
+          className={caixa}
+        />
+        Selecionar todos (filtrados)
+      </label>
+      {marcados > 0 && (
+        <span className="text-sm text-neutral-500">
+          {marcados} {marcados === 1 ? 'selecionado' : 'selecionados'}
+          {foraDoFiltro > 0 && ` (${foraDoFiltro} fora do filtro)`} ·{' '}
+          <button type="button" onClick={onLimpar} className="font-medium text-vr-700 hover:underline">
+            limpar
+          </button>
+        </span>
+      )}
+      <Button type="button" size="sm" className="ml-auto" disabled={marcados === 0} loading={imprimindo} onClick={onImprimir}>
+        <Printer size={16} aria-hidden="true" />
+        Imprimir etiquetas ({marcados})
+      </Button>
+    </div>
+  );
+}
+
 const cel = 'px-2 py-2.5 align-middle first:pl-4 last:pr-4';
 
 /** Tabela a partir de lg; a rolagem horizontal, se precisar, fica dentro do card. */
-function Tabela({ linhas, onAbrir }: { linhas: ItemPatrimonioTi[]; onAbrir: (i: ItemPatrimonioTi) => void }) {
+function Tabela({ linhas, onAbrir, selecionados, onSelecionar }: { linhas: ItemPatrimonioTi[]; onAbrir: (i: ItemPatrimonioTi) => void } & PropsSelecao) {
   return (
     <div className="hidden overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-card lg:block">
-      {/* Nome fica com o que sobra; compra e NF dividem a coluna para caber em 1280px */}
+      {/* O bem (ícone, nome e tipo) fica com o que sobra; compra e NF dividem a coluna para caber em 1280px */}
       <table className="w-full min-w-[880px] table-fixed text-sm">
         <colgroup>
-          <col className="w-[6.5rem]" />
+          <col className="w-11" />
           <col />
           <col className="w-[5.75rem]" />
           <col className="w-[8.5rem]" />
@@ -378,8 +488,10 @@ function Tabela({ linhas, onAbrir }: { linhas: ItemPatrimonioTi[]; onAbrir: (i: 
         </colgroup>
         <thead className="border-b border-neutral-200 bg-neutral-50 text-left text-xs font-semibold uppercase tracking-wide text-neutral-500">
           <tr>
-            <th className={cel}>Tipo</th>
-            <th className={cel}>Nome</th>
+            <th className="pl-4">
+              <span className="sr-only">Selecionar</span>
+            </th>
+            <th className={cel}>Bem</th>
             <th className={cel}>Patrimônio</th>
             <th className={cel}>Responsável</th>
             <th className={cel}>Sala</th>
@@ -390,48 +502,61 @@ function Tabela({ linhas, onAbrir }: { linhas: ItemPatrimonioTi[]; onAbrir: (i: 
           </tr>
         </thead>
         <tbody className="divide-y divide-neutral-100">
-          {linhas.map((i) => (
-            <tr key={`${i.itemtype}-${i.id}`} onClick={() => onAbrir(i)} className="cursor-pointer hover:bg-neutral-50">
-              <td className={cel}>
-                <span className="flex min-w-0 items-center gap-2 text-neutral-600">
-                  <IconeBem tipo={i.tipo} itemtype={i.itemtype} size={16} className="shrink-0" />
-                  <span className="truncate">{i.tipo ?? '—'}</span>
-                </span>
-              </td>
-              <td className={cel}>
-                {/* O botão leva o teclado; o clique na linha toda faz o mesmo */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onAbrir(i);
-                  }}
-                  title={i.itemtype === 'Computer' ? 'Abrir a ficha' : 'Editar o patrimônio'}
-                  className="block max-w-full truncate rounded text-left font-semibold text-neutral-900 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500"
-                >
-                  {i.nome}
-                </button>
-              </td>
-              <td className={`${cel} truncate`}>
-                {i.patrimonio ? <span className="font-mono text-xs text-neutral-700">{i.patrimonio}</span> : <span className="text-xs font-semibold text-amber-700">sem</span>}
-              </td>
-              <td className={`${cel} truncate`}>
-                <Responsavel i={i} />
-              </td>
-              <td className={`${cel} truncate text-neutral-600`}>
-                <Sala i={i} />
-              </td>
-              <td className={`${cel} truncate text-neutral-600`}>{i.estado ?? <span className="text-neutral-400">—</span>}</td>
-              <td className={`${cel} text-right tabular-nums text-neutral-800`}>{i.valor != null ? formatarMoeda(i.valor) : <span className="text-neutral-400">—</span>}</td>
-              <td className={`${cel} text-neutral-600`} title={i.notaFiscal ? `NF ${i.notaFiscal}` : undefined}>
-                <span className="block tabular-nums">{i.dataCompra ? formatarData(i.dataCompra) : <span className="text-neutral-400">—</span>}</span>
-                {i.notaFiscal && <span className="block truncate text-xs text-neutral-500">NF {i.notaFiscal}</span>}
-              </td>
-              <td className={`${cel} tabular-nums`}>
-                <Garantia ate={i.garantiaAte} />
-              </td>
-            </tr>
-          ))}
+          {linhas.map((i) => {
+            const marcado = selecionados.has(chaveDe(i));
+            return (
+              <tr
+                key={`${i.itemtype}-${i.id}`}
+                onClick={() => onAbrir(i)}
+                className={`cursor-pointer ${marcado ? 'bg-vr-50/60 hover:bg-vr-50' : 'hover:bg-neutral-50'}`}
+              >
+                {/* A célula toda marca a caixa; o clique não abre a ficha */}
+                <td className="p-0" onClick={(e) => e.stopPropagation()}>
+                  <label className="flex min-h-11 cursor-pointer items-center pl-4 pr-1">
+                    <input type="checkbox" checked={marcado} onChange={() => onSelecionar(i)} aria-label={`Selecionar ${i.nome}`} className={caixa} />
+                  </label>
+                </td>
+                <td className={cel}>
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <IconeBem tipo={i.tipo} itemtype={i.itemtype} size={16} className="shrink-0 text-neutral-500" />
+                    <span className="min-w-0">
+                      {/* O botão leva o teclado; o clique na linha toda faz o mesmo */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onAbrir(i);
+                        }}
+                        title={i.itemtype === 'Computer' ? 'Abrir a ficha' : 'Editar o patrimônio'}
+                        className="block max-w-full truncate rounded text-left font-semibold text-neutral-900 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500"
+                      >
+                        {i.nome}
+                      </button>
+                      {i.tipo && <span className="block truncate text-xs text-neutral-500">{i.tipo}</span>}
+                    </span>
+                  </span>
+                </td>
+                <td className={`${cel} truncate`}>
+                  {i.patrimonio ? <span className="font-mono text-xs text-neutral-700">{i.patrimonio}</span> : <span className="text-xs font-semibold text-amber-700">sem</span>}
+                </td>
+                <td className={`${cel} truncate`}>
+                  <Responsavel i={i} />
+                </td>
+                <td className={`${cel} truncate text-neutral-600`}>
+                  <Sala i={i} />
+                </td>
+                <td className={`${cel} truncate text-neutral-600`}>{i.estado ?? <span className="text-neutral-400">—</span>}</td>
+                <td className={`${cel} text-right tabular-nums text-neutral-800`}>{i.valor != null ? formatarMoeda(i.valor) : <span className="text-neutral-400">—</span>}</td>
+                <td className={`${cel} text-neutral-600`} title={i.notaFiscal ? `NF ${i.notaFiscal}` : undefined}>
+                  <span className="block tabular-nums">{i.dataCompra ? formatarData(i.dataCompra) : <span className="text-neutral-400">—</span>}</span>
+                  {i.notaFiscal && <span className="block truncate text-xs text-neutral-500">NF {i.notaFiscal}</span>}
+                </td>
+                <td className={`${cel} tabular-nums`}>
+                  <Garantia ate={i.garantiaAte} />
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -439,48 +564,58 @@ function Tabela({ linhas, onAbrir }: { linhas: ItemPatrimonioTi[]; onAbrir: (i: 
 }
 
 /** Abaixo de lg a tabela vira cards. */
-function Cartoes({ linhas, onAbrir }: { linhas: ItemPatrimonioTi[]; onAbrir: (i: ItemPatrimonioTi) => void }) {
+function Cartoes({ linhas, onAbrir, selecionados, onSelecionar }: { linhas: ItemPatrimonioTi[]; onAbrir: (i: ItemPatrimonioTi) => void } & PropsSelecao) {
   return (
     <ul className="space-y-2 lg:hidden">
-      {linhas.map((i) => (
-        <li key={`${i.itemtype}-${i.id}`}>
-          <button
-            type="button"
-            onClick={() => onAbrir(i)}
-            className="w-full rounded-xl border border-neutral-200 bg-white p-3 text-left shadow-card hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500"
+      {linhas.map((i) => {
+        const marcado = selecionados.has(chaveDe(i));
+        return (
+          <li
+            key={`${i.itemtype}-${i.id}`}
+            className={`flex overflow-hidden rounded-xl border bg-white shadow-card ${marcado ? 'border-vr-300 bg-vr-50/60' : 'border-neutral-200'}`}
           >
-            <span className="flex items-start gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-600">
-                <IconeBem tipo={i.tipo} itemtype={i.itemtype} size={18} />
+            {/* Caixa à esquerda com 44px de área de toque; o resto do card abre o item */}
+            <label className="flex w-11 shrink-0 cursor-pointer justify-center pt-5">
+              <input type="checkbox" checked={marcado} onChange={() => onSelecionar(i)} aria-label={`Selecionar ${i.nome}`} className={caixa} />
+            </label>
+            <button
+              type="button"
+              onClick={() => onAbrir(i)}
+              className="min-w-0 flex-1 py-3 pr-3 text-left hover:bg-neutral-50/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vr-500"
+            >
+              <span className="flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-600">
+                  <IconeBem tipo={i.tipo} itemtype={i.itemtype} size={18} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="min-w-0 break-words font-semibold text-neutral-900">{i.nome}</span>
+                    <span className="shrink-0 text-sm tabular-nums text-neutral-800">{i.valor != null ? formatarMoeda(i.valor) : ''}</span>
+                  </span>
+                  <span className="mt-0.5 block text-xs text-neutral-500">
+                    {[i.tipo, i.estado].filter(Boolean).join(' · ')}
+                    {' · '}
+                    {i.patrimonio ? `patrimônio ${i.patrimonio}` : <span className="font-semibold text-amber-700">sem patrimônio</span>}
+                  </span>
+                  <span className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-neutral-600">
+                    <span className="min-w-0 truncate">
+                      <Responsavel i={i} />
+                    </span>
+                    <span className="min-w-0 truncate">
+                      <Sala i={i} />
+                    </span>
+                    <span>Compra {i.dataCompra ? formatarData(i.dataCompra) : '—'}</span>
+                    <span>
+                      Garantia <Garantia ate={i.garantiaAte} />
+                    </span>
+                    {i.notaFiscal && <span className="col-span-2 truncate">NF {i.notaFiscal}</span>}
+                  </span>
+                </span>
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-baseline justify-between gap-2">
-                  <span className="min-w-0 break-words font-semibold text-neutral-900">{i.nome}</span>
-                  <span className="shrink-0 text-sm tabular-nums text-neutral-800">{i.valor != null ? formatarMoeda(i.valor) : ''}</span>
-                </span>
-                <span className="mt-0.5 block text-xs text-neutral-500">
-                  {[i.tipo, i.estado].filter(Boolean).join(' · ')}
-                  {' · '}
-                  {i.patrimonio ? `patrimônio ${i.patrimonio}` : <span className="font-semibold text-amber-700">sem patrimônio</span>}
-                </span>
-                <span className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-neutral-600">
-                  <span className="min-w-0 truncate">
-                    <Responsavel i={i} />
-                  </span>
-                  <span className="min-w-0 truncate">
-                    <Sala i={i} />
-                  </span>
-                  <span>Compra {i.dataCompra ? formatarData(i.dataCompra) : '—'}</span>
-                  <span>
-                    Garantia <Garantia ate={i.garantiaAte} />
-                  </span>
-                  {i.notaFiscal && <span className="col-span-2 truncate">NF {i.notaFiscal}</span>}
-                </span>
-              </span>
-            </span>
-          </button>
-        </li>
-      ))}
+            </button>
+          </li>
+        );
+      })}
     </ul>
   );
 }

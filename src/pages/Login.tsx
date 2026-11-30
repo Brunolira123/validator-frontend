@@ -1,9 +1,10 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useState } from 'react';
 import { useAuthStore } from '../stores/authStore';
+import { destinoVoltar } from '../voltar';
 import { mensagemErro } from '../api/erro';
 import { Input } from '../components/Input';
 import { ErrorAlert } from '../components/ErrorAlert';
@@ -20,6 +21,7 @@ type FormData = z.infer<typeof schema>;
 
 export default function Login() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const login = useAuthStore((s) => s.login);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -37,7 +39,7 @@ export default function Login() {
     setErro(null);
     try {
       await login(data.login, data.senha);
-      navigate('/');
+      navigate(destinoVoltar(params.get('voltar')), { replace: true });
     } catch (e) {
       setErro(mensagemErro(e, 'Erro ao fazer login'));
     }

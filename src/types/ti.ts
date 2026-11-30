@@ -3,7 +3,7 @@
 // atualizadoEm é Instant (com Z). Valores em número (BigDecimal no backend).
 
 export type StatusEquipamento = 'OK' | 'ATENCAO' | 'SEM_COLETA' | 'PROBLEMA';
-export type TipoAlertaTi = 'DISCO_CHEIO' | 'SEM_COLETA' | 'GARANTIA' | 'SEM_PATRIMONIO' | 'SOFTWARE_PROIBIDO';
+export type TipoAlertaTi = 'DISCO_CHEIO' | 'SEM_COLETA' | 'GARANTIA' | 'SEM_PATRIMONIO' | 'SOFTWARE_PROIBIDO' | 'MONITOR_SEM_SERIE';
 export type OrigemIdade = 'COMPRA' | 'BIOS';
 
 export interface AlertaTi {
@@ -279,8 +279,18 @@ export interface PerifericoTi {
   sala: SalaResumoTi | null;
   origem: 'AGENTE' | 'MANUAL';
   aquisicao: AquisicaoTi | null;
-  /** Ruído do agente: só vem com incluirOcultos=true. */
+  /** Ruído do agente ou tela do notebook: só vem com incluirOcultos=true. */
   oculto: boolean;
+  /** "ruído do agente" ou "tela do notebook"; null se visível. */
+  motivoOculto: string | null;
+  /** Monitor com série vazia ou só de zeros (alerta MONITOR_SEM_SERIE). */
+  serieNaoInformada: boolean;
+}
+
+/** Um bem nas etiquetas: "computador:1". */
+export interface RefItemTi {
+  tipo: SlugItemTi;
+  id: number;
 }
 
 export interface ListaPerifericosTi extends FonteTi {

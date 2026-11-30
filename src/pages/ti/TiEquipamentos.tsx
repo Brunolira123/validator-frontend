@@ -14,6 +14,7 @@ import {
   rotuloStatus,
   statusEmOrdem,
   useEquipamentosTi,
+  useMudarParams,
   useSalasTi,
 } from '../../components/ti/comum';
 import type { EquipamentoTi, StatusEquipamento } from '../../types/ti';
@@ -41,7 +42,8 @@ const tomChip: Record<StatusEquipamento, string> = {
 
 /** TI Interna → Equipamentos: a tabela de todos os PCs. */
 export default function TiEquipamentos() {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const mudarParams = useMudarParams();
   const { data, isLoading, error } = useEquipamentosTi();
   const salas = useSalasTi();
   const [abertoId, setAbertoId] = useState<number | null>(null);
@@ -49,16 +51,8 @@ export default function TiEquipamentos() {
   const status = params.get('status') as StatusEquipamento | null;
   const sala = params.get('sala');
 
-  const mudar = (chave: string, valor: string | null) =>
-    setParams(
-      (p) => {
-        const novo = new URLSearchParams(p);
-        if (valor) novo.set(chave, valor);
-        else novo.delete(chave);
-        return novo;
-      },
-      { replace: true },
-    );
+  // Parte da URL atual (useMudarParams): dois filtros mudados em seguida não se apagam
+  const mudar = (chave: string, valor: string | null) => mudarParams({ [chave]: valor });
 
   const todos = data?.itens ?? [];
   const aberto = todos.find((e) => e.id === abertoId) ?? null;

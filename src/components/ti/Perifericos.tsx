@@ -77,7 +77,9 @@ export function AbaPerifericos({ f }: { f: FichaEquipamentoTi }) {
           </button>
           {verOcultos && (
             <div className="mt-2">
-              <p className="mb-2 text-xs text-neutral-500">Ruído do inventário (leitor de cartão, hub USB...): não conta no patrimônio.</p>
+              <p className="mb-2 text-xs text-neutral-500">
+                Ruído do inventário (leitor de cartão, hub USB...) e a tela embutida do notebook: não contam no patrimônio.
+              </p>
               {ocultos.isLoading && <Carregando texto="Carregando os ocultos..." />}
               {ocultos.error && <ErrorAlert>{mensagemErro(ocultos.error, 'Erro ao carregar os ocultos')}</ErrorAlert>}
               {ocultos.data && listaOcultos.length === 0 && <p className="text-sm text-neutral-500">Nenhum oculto encontrado.</p>}
@@ -131,6 +133,8 @@ function LinhaPeriferico({
   // O agente costuma dar ao item o nome "fabricante modelo": aí não repete
   const fabModelo = [p.fabricante, p.modelo].filter(Boolean).join(' ');
   const modelo = normalizar(fabModelo) === normalizar(p.nome) ? '' : fabModelo;
+  // Série zerada ("000000") é a falta dela: o selo já diz isso
+  const serie = p.serieNaoInformada ? null : p.serie;
   return (
     <li className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:gap-3 sm:px-4">
       <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -142,10 +146,23 @@ function LinhaPeriferico({
             <span className="break-words font-semibold text-neutral-900">{p.nome}</span>
             {p.tipo && <span className="text-xs text-neutral-500">{p.tipo}</span>}
             <SeloOrigem origem={p.origem} />
+            {p.serieNaoInformada && !p.oculto && (
+              <span
+                title="O inventário não leu a série deste monitor: confira a etiqueta"
+                className="inline-flex items-center rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200"
+              >
+                série não informada
+              </span>
+            )}
+            {p.oculto && p.motivoOculto && (
+              <span className="inline-flex items-center rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-600">
+                {p.motivoOculto}
+              </span>
+            )}
           </p>
           <p className="mt-0.5 text-sm text-neutral-600">
-            {[modelo || null, p.serie && `série ${p.serie}`].filter(Boolean).join(' · ')}
-            {(modelo || p.serie) && ' · '}
+            {[modelo || null, serie && `série ${serie}`].filter(Boolean).join(' · ')}
+            {(modelo || serie) && ' · '}
             {p.patrimonio ? <span>patrimônio {p.patrimonio}</span> : <span className="text-neutral-400">sem patrimônio</span>}
           </p>
         </div>

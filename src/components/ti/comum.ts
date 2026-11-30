@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import {
@@ -62,6 +63,46 @@ export function eh503(e: unknown) {
 export const retryTi = (n: number, e: Error) => !eh503(e) && deveRetentar(n, e);
 
 const opcoes = { staleTime: STALE_TI, retry: retryTi };
+
+/**
+ * Muda um parâmetro da URL partindo da URL atual, não dos params do último render: dois filtros mudados em seguida
+ * (antes de a navegação terminar) não se apagam.
+ */
+export function useMudarParams() {
+  const [, setParams] = useSearchParams();
+  return (mudancas: Record<string, string | null>) => {
+    const n = new URLSearchParams(window.location.search);
+    for (const [chave, valor] of Object.entries(mudancas)) {
+      if (valor) n.set(chave, valor);
+      else n.delete(chave);
+    }
+    setParams(n, { replace: true });
+  };
+}
+
+/** Baixa o blob com o nome dado (o link temporário é liberado depois de o download começar). */
+export function baixarArquivo(blob: Blob, nome: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nome;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** "Mouse Logitech M90" → "mouse-logitech-m90", para nome de arquivo. */
+export function slugArquivo(s: string) {
+  return (
+    normalizar(s)
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'item'
+  );
+}
+
+/** Data local (aaaa-mm-dd), não a de UTC: às 22h em São Paulo ainda é hoje. */
+export const hojeIso = () => new Date().toLocaleDateString('en-CA');
 
 export function useEquipamentosTi() {
   return useQuery({ queryKey: chavesTi.equipamentos, queryFn: tiApi.equipamentos, ...opcoes });
@@ -254,6 +295,7 @@ const rotulosAlerta: Record<TipoAlertaTi, [string, string]> = {
   GARANTIA: ['garantia vencendo', 'garantias vencendo'],
   SEM_PATRIMONIO: ['sem patrimônio', 'sem patrimônio'],
   SOFTWARE_PROIBIDO: ['com software proibido', 'com software proibido'],
+  MONITOR_SEM_SERIE: ['monitor sem série', 'monitores sem série'],
 };
 
 /** "1 disco cheio", "12 sem patrimônio". Tipo novo do backend aparece capitalizado. */

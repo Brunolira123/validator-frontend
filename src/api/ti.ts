@@ -11,6 +11,7 @@ import type {
   ListaPerifericosTi,
   NovoPerifericoRequest,
   PatrimonioTi,
+  RefItemTi,
   PerifericoTi,
   SlugItemTi,
   MesaTi,
@@ -100,6 +101,21 @@ export const tiApi = {
   // CSV para o Excel (UTF-8 com BOM, separador ;), com os mesmos filtros da tela
   patrimonioCsv: async (filtro: FiltroPatrimonioTi): Promise<Blob> => {
     const { data } = await api.get<Blob>('/ti/patrimonio.csv', { params: filtro, responseType: 'blob' });
+    return data;
+  },
+
+  // A4 Pimaco A4363/6180 (3 x 7), com QR para /ti/item/{tipo}/{id}, na ordem pedida. 400 sem itens ou acima de 630
+  etiquetasPdf: async (itens: RefItemTi[]): Promise<Blob> => {
+    const { data } = await api.get<Blob>('/ti/etiquetas.pdf', {
+      params: { itens: itens.map((i) => `${i.tipo}:${i.id}`).join(',') },
+      responseType: 'blob',
+    });
+    return data;
+  },
+
+  // Num computador, com os periféricos ligados a ele. 400 sem responsável; fica no histórico do item
+  termoPdf: async (tipo: SlugItemTi, id: number): Promise<Blob> => {
+    const { data } = await api.get<Blob>(`/ti/itens/${tipo}/${id}/termo.pdf`, { responseType: 'blob' });
     return data;
   },
 

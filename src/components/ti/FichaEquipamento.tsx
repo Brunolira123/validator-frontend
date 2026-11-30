@@ -42,6 +42,7 @@ import {
   seloStatus,
   STALE_TI,
 } from './comum';
+import { BotaoEtiqueta, BotaoTermo } from './Documentos';
 import { EditarPatrimonio } from './EditarPatrimonio';
 import { alvoDaFicha } from './patrimonioForm';
 import { AbaPerifericos } from './Perifericos';
@@ -141,7 +142,7 @@ function FichaConteudo({ resumo }: { resumo: EquipamentoTi }) {
 
   return (
     <div className="space-y-4">
-      <Cabecalho e={e} onEditar={ficha ? () => setEditando(true) : undefined} />
+      <Cabecalho e={e} onEditar={ficha ? () => setEditando(true) : undefined} documentos={!!ficha} />
       {ficha && <FaixaGlpiFora fonteDisponivel={ficha.fonteDisponivel} atualizadoEm={ficha.atualizadoEm} />}
       <MiniCards e={e} />
       <Alertas e={e} />
@@ -237,7 +238,7 @@ function StatusSelo({ status }: { status: StatusEquipamento }) {
 
 // ---------- Cabeçalho ----------
 
-function Cabecalho({ e, onEditar }: { e: EquipamentoTi; onEditar?: () => void }) {
+function Cabecalho({ e, onEditar, documentos }: { e: EquipamentoTi; onEditar?: () => void; documentos: boolean }) {
   const modelo = [e.fabricante, e.modelo].filter(Boolean).join(' ');
   const partes = [modelo || null, e.serie && `série ${e.serie}`].filter(Boolean).join(' · ');
   return (
@@ -256,16 +257,25 @@ function Cabecalho({ e, onEditar }: { e: EquipamentoTi; onEditar?: () => void })
           <span className="font-semibold text-amber-700">sem patrimônio</span>
         )}
       </p>
-      {onEditar && (
-        <button
-          type="button"
-          onClick={onEditar}
-          className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-neutral-100 px-3 text-sm font-semibold text-neutral-800 hover:bg-neutral-200 md:min-h-8 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500"
-        >
-          <Pencil size={14} aria-hidden="true" />
-          Editar patrimônio
-        </button>
-      )}
+      <div className="mt-2 flex flex-wrap gap-2">
+        {onEditar && (
+          <button
+            type="button"
+            onClick={onEditar}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-neutral-100 px-3 text-sm font-semibold text-neutral-800 hover:bg-neutral-200 md:min-h-8 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500"
+          >
+            <Pencil size={14} aria-hidden="true" />
+            Editar patrimônio
+          </button>
+        )}
+        {/* Depois da ficha carregada: o responsável da lista pode estar desatualizado */}
+        {documentos && (
+          <>
+            <BotaoEtiqueta tipo="computador" id={e.id} nome={e.nome} />
+            <BotaoTermo tipo="computador" id={e.id} nome={e.nome} temResponsavel={!!e.responsavel?.nome} />
+          </>
+        )}
+      </div>
     </div>
   );
 }

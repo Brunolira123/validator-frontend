@@ -12,6 +12,7 @@ import {
   useEquipamentosTi,
   useLarguraMinima,
   useMapaTi,
+  useMudarParams,
   useResumoTi,
   useSalasTi,
 } from '../../components/ti/comum';
@@ -37,7 +38,8 @@ const filtros: Record<ChaveFiltro, FiltroResumo> = {
 
 /** TI Interna → Escritório: o resumo do parque no topo e a planta com as salas e as mesas. */
 export default function TiEscritorio() {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const mudarParams = useMudarParams();
   const lista = useEquipamentosTi();
   const resumo = useResumoTi();
   const mapa = useMapaTi();
@@ -54,16 +56,9 @@ export default function TiEscritorio() {
   const filtrados = filtro ? equipamentos.filter(filtro.teste) : equipamentos;
   const destaque = filtro ? new Set(filtrados.map((e) => e.id)) : null;
 
+  // Lê a URL atual, não a do último render (mesma correção dos filtros de Equipamentos e Patrimônio)
   const alternar = (c: ChaveFiltro) =>
-    setParams(
-      (p) => {
-        const novo = new URLSearchParams(p);
-        if (novo.get('filtro') === c) novo.delete('filtro');
-        else novo.set('filtro', c);
-        return novo;
-      },
-      { replace: true },
-    );
+    mudarParams({ filtro: new URLSearchParams(window.location.search).get('filtro') === c ? null : c });
 
   const erro = lista.error ?? mapa.error ?? salas.error;
   const carregando = lista.isLoading || mapa.isLoading || salas.isLoading;
