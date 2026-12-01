@@ -10,16 +10,14 @@ import { ErrorAlert } from '../ErrorAlert';
 import { Modal } from '../Modal';
 import type { FichaEquipamentoTi, SlugItemTi } from '../../types/ti';
 import { BotaoEtiqueta, BotaoTermo } from './Documentos';
+import { SeletorColaborador } from './SeletorColaborador';
 import { chavesTi, formatarColeta, formatarMoeda, invalidarBens, retryTi, STALE_TI } from './comum';
-import { formatarDocumento, rotuloVinculo, soDigitos, VINCULOS } from './documento';
 import {
   campo,
   diferencas,
   doAlvo,
-  errosResponsavel,
   mensagemGlpi,
   mensagemLeituraGlpi,
-  responsavelInvalido,
   type AlvoPatrimonio,
   type FormPatrimonio,
   type MudaForm,
@@ -44,122 +42,43 @@ export function Campo({ rotulo, children, dica, id, erro = false }: { rotulo: st
   );
 }
 
-/** Nome, desde, vínculo, documento e observação do responsável (guardado no portal). */
-export function BlocoResponsavel({
-  form,
-  muda,
-  dica,
-  antes,
-  tentou,
-}: {
-  form: FormPatrimonio;
-  muda: MudaForm;
-  dica?: string;
-  /** O formulário como abriu: o vínculo que já estava não exige o nome de novo. */
-  antes: FormPatrimonio;
-  /** Depois de tentar salvar, o documento incompleto também aparece como erro. */
-  tentou: boolean;
-}) {
+/** O colaborador responsável, desde e observação (no portal); vínculo e documento ficam no cadastro do colaborador. */
+export function BlocoResponsavel({ form, muda, dica }: { form: FormPatrimonio; muda: MudaForm; dica?: string }) {
   const ids = useId();
-  const [saiuDoDocumento, setSaiuDoDocumento] = useState(false);
-  const erros = errosResponsavel(antes, form, tentou || saiuDoDocumento);
   return (
     <fieldset className="space-y-4">
       <legend className="mb-2 text-sm font-semibold text-neutral-900">Responsável</legend>
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_11rem]">
-        <Campo rotulo="Nome" id={`${ids}-resp`} dica={erros.nome ?? dica} erro={!!erros.nome}>
-          <input
+        <Campo rotulo="Colaborador" id={`${ids}-resp`} dica={dica}>
+          <SeletorColaborador
             id={`${ids}-resp`}
-            value={form.responsavel}
-            onChange={(e) => muda('responsavel', e.target.value)}
-            maxLength={120}
-            aria-invalid={!!erros.nome}
-            className={`${campo} ${erros.nome ? 'border-red-400' : ''}`}
+            colaboradorId={form.colaboradorId}
+            nome={form.responsavel}
+            onChange={(id, nome) => {
+              muda('colaboradorId', id);
+              muda('responsavel', nome);
+            }}
           />
         </Campo>
         <Campo rotulo="Desde" id={`${ids}-desde`}>
-          <input id={`${ids}-desde`} type="date" value={form.responsavelDesde} onChange={(e) => muda('responsavelDesde', e.target.value)} className={campo} />
-        </Campo>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
-        <Campo rotulo="Vínculo" id={`${ids}-vinculo`}>
-          <select
-            id={`${ids}-vinculo`}
-            value={form.responsavelVinculo}
-            onChange={(e) => muda('responsavelVinculo', e.target.value as FormPatrimonio['responsavelVinculo'])}
+          <input
+            id={`${ids}-desde`}
+            type="date"
+            value={form.responsavelDesde}
+            onChange={(e) => muda('responsavelDesde', e.target.value)}
+            disabled={!form.responsavel}
             className={campo}
-          >
-            <option value="">Não informado</option>
-            {VINCULOS.map((v) => (
-              <option key={v} value={v}>
-                {rotuloVinculo[v]}
-              </option>
-            ))}
-          </select>
-        </Campo>
-        <Campo
-          rotulo="CPF/CNPJ"
-          id={`${ids}-doc`}
-          erro={!!erros.documento}
-          dica={
-            erros.documento ??
-            (form.alterandoDocumento && form.documentoAtual && !soDigitos(form.responsavelDocumento)
-              ? 'Vazio apaga o documento atual'
-              : undefined)
-          }
-        >
-          {form.alterandoDocumento ? (
-            <div className="flex gap-2">
-              <input
-                id={`${ids}-doc`}
-                inputMode="numeric"
-                autoComplete="off"
-                value={formatarDocumento(form.responsavelDocumento)}
-                onChange={(e) => muda('responsavelDocumento', soDigitos(e.target.value))}
-                onBlur={() => setSaiuDoDocumento(true)}
-                placeholder="CPF ou CNPJ"
-                aria-invalid={!!erros.documento}
-                className={`${campo} tabular-nums ${erros.documento ? 'border-red-400' : ''}`}
-              />
-              {form.documentoAtual && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    muda('responsavelDocumento', '');
-                    muda('alterandoDocumento', false);
-                    setSaiuDoDocumento(false);
-                  }}
-                  className="min-h-11 shrink-0 rounded-lg px-2 text-sm font-medium text-vr-700 hover:bg-vr-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500"
-                >
-                  Manter
-                </button>
-              )}
-            </div>
-          ) : (
-            // O atual vem mascarado do backend: só leitura, e nada é enviado até clicar em Alterar
-            <div className="flex min-h-11 items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 pl-3 pr-1">
-              <span id={`${ids}-doc`} className="min-w-0 flex-1 truncate font-mono text-sm text-neutral-700">
-                {form.documentoAtual}
-                {form.documentoTipo && <span className="ml-1.5 font-sans text-xs text-neutral-500">{form.documentoTipo}</span>}
-              </span>
-              <button
-                type="button"
-                onClick={() => muda('alterandoDocumento', true)}
-                className="min-h-9 shrink-0 rounded-md px-2.5 text-sm font-semibold text-vr-700 hover:bg-vr-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500"
-              >
-                Alterar
-              </button>
-            </div>
-          )}
+          />
         </Campo>
       </div>
-      <Campo rotulo="Observação" id={`${ids}-obs`}>
+      <Campo rotulo="Observação da entrega" id={`${ids}-obs`}>
         <textarea
           id={`${ids}-obs`}
           value={form.responsavelObservacao}
           onChange={(e) => muda('responsavelObservacao', e.target.value)}
           maxLength={500}
           rows={2}
+          disabled={!form.responsavel}
           className={`${campo} py-2`}
         />
       </Campo>
@@ -252,7 +171,6 @@ export function EditarPatrimonio({ alvo, onClose, onSalvo }: Props) {
   const [inicial] = useState(() => doAlvo(alvo));
   const [form, setForm] = useState<FormPatrimonio>(inicial);
   const [verAlteracoes, setVerAlteracoes] = useState(false);
-  const [tentou, setTentou] = useState(false);
   const muda: MudaForm = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
   const estados = useQuery({
@@ -291,8 +209,7 @@ export function EditarPatrimonio({ alvo, onClose, onSalvo }: Props) {
       <form
         onSubmit={(ev) => {
           ev.preventDefault();
-          setTentou(true);
-          if (!nadaMudou && !responsavelInvalido(inicial, form)) salvar.mutate();
+          if (!nadaMudou) salvar.mutate();
         }}
         className="flex min-h-full flex-col"
       >
@@ -326,8 +243,6 @@ export function EditarPatrimonio({ alvo, onClose, onSalvo }: Props) {
           <BlocoResponsavel
             form={form}
             muda={muda}
-            antes={inicial}
-            tentou={tentou}
             dica={
               herdado
                 ? `Sem responsável próprio: vale o do PC (${herdado})`

@@ -9,7 +9,7 @@ import { Modal } from '../Modal';
 import type { NovoPerifericoRequest } from '../../types/ti';
 import { chavesTi, invalidarBens, normalizar, retryTi, useEquipamentosTi } from './comum';
 import { BlocoAquisicao, BlocoResponsavel, Campo, ComboboxCriavel, RodapeForm } from './EditarPatrimonio';
-import { campo, diferencas, formVazio, mensagemGlpi, mensagemLeituraGlpi, responsavelInvalido, type FormPatrimonio, type MudaForm } from './patrimonioForm';
+import { campo, diferencas, formVazio, mensagemGlpi, mensagemLeituraGlpi, type FormPatrimonio, type MudaForm } from './patrimonioForm';
 
 /** Sugestões que aparecem mesmo antes de existirem no GLPI (o backend cria o tipo ao salvar). */
 const TIPOS_SUGERIDOS = ['Monitor', 'Teclado', 'Mouse', 'Headset', 'Nobreak', 'Dock', 'Webcam', 'Cadeira', 'Celular'];
@@ -81,7 +81,7 @@ export function NovoPeriferico({ computador, onClose }: { computador?: RefComput
         onSubmit={(e) => {
           e.preventDefault();
           setTentou(true);
-          if (!faltaTipo && !faltaNome && !responsavelInvalido(formVazio, form)) criar.mutate();
+          if (!faltaTipo && !faltaNome) criar.mutate();
         }}
         className="flex min-h-full flex-col"
       >
@@ -142,7 +142,7 @@ export function NovoPeriferico({ computador, onClose }: { computador?: RefComput
             </Campo>
           </fieldset>
 
-          <BlocoResponsavel form={form} muda={muda} antes={formVazio} tentou={tentou} dica={pc ? 'Vazio: vale o responsável do PC' : undefined} />
+          <BlocoResponsavel form={form} muda={muda} dica={pc ? 'Vazio: vale o responsável do PC' : undefined} />
           <BlocoAquisicao form={form} muda={muda} />
 
           {criar.error && <ErrorAlert>{mensagemGlpi(criar.error, 'Erro ao cadastrar o periférico')}</ErrorAlert>}

@@ -17,8 +17,14 @@ import type {
   MesaTi,
   PatrimonioRequest,
   ResumoTi,
-  SalaRequest,
-  SalaTi,
+  DepartamentoRequest,
+  DepartamentoTi,
+  DepartamentoResumoTi,
+  ColaboradorRequest,
+  ColaboradorTi,
+  DesligamentoTi,
+  FiltroColaboradoresTi,
+  ListaColaboradoresTi,
   VisaoGeralSoftwaresTi,
 } from '../types/ti';
 import api from './client';
@@ -157,23 +163,68 @@ export const tiApi = {
     return data;
   },
 
-  salas: async (): Promise<SalaTi[]> => {
-    const { data } = await api.get<SalaTi[]>('/ti/salas');
+  departamentos: async (): Promise<DepartamentoTi[]> => {
+    const { data } = await api.get<DepartamentoTi[]>('/ti/departamentos');
     return data;
   },
 
-  criarSala: async (sala: SalaRequest): Promise<SalaTi> => {
-    const { data } = await api.post<SalaTi>('/ti/salas', sala);
+  criarDepartamento: async (d: DepartamentoRequest): Promise<DepartamentoTi> => {
+    const { data } = await api.post<DepartamentoTi>('/ti/departamentos', d);
     return data;
   },
 
-  atualizarSala: async (id: number, sala: SalaRequest): Promise<SalaTi> => {
-    const { data } = await api.put<SalaTi>(`/ti/salas/${id}`, sala);
+  atualizarDepartamento: async (id: number, d: DepartamentoRequest): Promise<DepartamentoTi> => {
+    const { data } = await api.put<DepartamentoTi>(`/ti/departamentos/${id}`, d);
     return data;
   },
 
-  // As mesas ficam onde estão, só que sem sala
-  apagarSala: async (id: number): Promise<void> => {
-    await api.delete(`/ti/salas/${id}`);
+  // Os colaboradores ficam sem departamento e o definido nos itens é apagado
+  apagarDepartamento: async (id: number): Promise<void> => {
+    await api.delete(`/ti/departamentos/${id}`);
+  },
+
+  // Só para item sem responsável: com colaborador (ou ligado a um PC), 409 com a mensagem
+  departamentoDoItem: async (tipo: SlugItemTi, id: number, departamentoId: number | null): Promise<DepartamentoResumoTi | null> => {
+    const { data } = await api.put<DepartamentoResumoTi | null>(`/ti/itens/${tipo}/${id}/departamento`, { departamentoId });
+    return data || null;
+  },
+
+  colaboradores: async (filtro: FiltroColaboradoresTi = {}): Promise<ListaColaboradoresTi> => {
+    const { data } = await api.get<ListaColaboradoresTi>('/ti/colaboradores', { params: filtro });
+    return data;
+  },
+
+  // Com os termos gerados
+  colaborador: async (id: number): Promise<ColaboradorTi> => {
+    const { data } = await api.get<ColaboradorTi>(`/ti/colaboradores/${id}`);
+    return data;
+  },
+
+  criarColaborador: async (corpo: ColaboradorRequest): Promise<ColaboradorTi> => {
+    const { data } = await api.post<ColaboradorTi>('/ti/colaboradores', corpo);
+    return data;
+  },
+
+  // Substitui o cadastro inteiro. ativo=false com itens: 409 (use o desligamento)
+  atualizarColaborador: async (id: number, corpo: ColaboradorRequest): Promise<ColaboradorTi> => {
+    const { data } = await api.put<ColaboradorTi>(`/ti/colaboradores/${id}`, corpo);
+    return data;
+  },
+
+  // 409 com itens
+  apagarColaborador: async (id: number): Promise<void> => {
+    await api.delete(`/ti/colaboradores/${id}`);
+  },
+
+  // destinoItens: "ESTOQUE" ou o id de outro colaborador ativo
+  desligarColaborador: async (id: number, data: string, destinoItens: 'ESTOQUE' | number): Promise<DesligamentoTi> => {
+    const r = await api.post<DesligamentoTi>(`/ti/colaboradores/${id}/desligar`, { data, destinoItens });
+    return r.data;
+  },
+
+  // Um termo com todos os itens do colaborador. 400 sem vínculo ou sem itens
+  termoColaboradorPdf: async (id: number): Promise<Blob> => {
+    const { data } = await api.get<Blob>(`/ti/colaboradores/${id}/termo.pdf`, { responseType: 'blob' });
+    return data;
   },
 };

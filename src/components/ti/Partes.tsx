@@ -6,7 +6,7 @@ import { Card } from '../Card';
 import { ErrorAlert } from '../ErrorAlert';
 import type { ItemtypeTi, ResponsavelTi, StatusEquipamento } from '../../types/ti';
 import { bolinhaStatus, corUso, eh503, formatarColeta, iconeBem, iconeGrupo, relativo, rotuloStatus } from './comum';
-import { documentoTexto, rotuloVinculo } from './documento';
+import { documentoTexto, rotuloVinculo, tomVinculo } from './documento';
 
 /** Faixa de quando o backend respondeu com o último cache porque o GLPI falhou. */
 export function FaixaGlpiFora({ fonteDisponivel, atualizadoEm }: { fonteDisponivel?: boolean; atualizadoEm?: string | null }) {
@@ -86,6 +86,25 @@ export function IconeBem({ tipo, itemtype, ...props }: { tipo: string | null | u
   return createElement(iconeBem(tipo, itemtype), { 'aria-hidden': true, ...props });
 }
 
+/** Bolinha na cor do departamento e o nome; sem departamento, o texto em cinza. */
+export function NomeDepartamento({
+  departamento,
+  vazio = '—',
+}: {
+  departamento: { nome: string; cor: string | null; origem?: 'COLABORADOR' | 'ITEM' } | null | undefined;
+  vazio?: string;
+}) {
+  if (!departamento) return <span className="text-neutral-400">{vazio}</span>;
+  const origem =
+    departamento.origem === 'COLABORADOR' ? ' (do colaborador)' : departamento.origem === 'ITEM' ? ' (definido no item)' : '';
+  return (
+    <span className="inline-flex max-w-full items-center gap-1.5" title={`${departamento.nome}${origem}`}>
+      <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: departamento.cor ?? '#64748B' }} />
+      <span className="truncate">{departamento.nome}</span>
+    </span>
+  );
+}
+
 /** Selo do vínculo (CLT, PJ, Estágio, Outro) ao lado do nome; o documento mascarado fica no tooltip. */
 export function SeloVinculo({ responsavel }: { responsavel: ResponsavelTi | null | undefined }) {
   const v = responsavel?.vinculo;
@@ -94,7 +113,7 @@ export function SeloVinculo({ responsavel }: { responsavel: ResponsavelTi | null
   return (
     <span
       title={doc ?? `Vínculo: ${rotuloVinculo[v]}`}
-      className="inline-flex shrink-0 items-center rounded bg-neutral-100 px-1.5 text-[11px] font-semibold leading-[1.125rem] text-neutral-600 ring-1 ring-inset ring-neutral-200"
+      className={`inline-flex shrink-0 items-center rounded px-1.5 text-[11px] font-semibold leading-[1.125rem] ring-1 ring-inset ${tomVinculo[v]}`}
     >
       {rotuloVinculo[v]}
       {doc && <span className="sr-only">, {doc}</span>}

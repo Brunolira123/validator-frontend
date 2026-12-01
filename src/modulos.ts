@@ -75,6 +75,7 @@ export const modulos: Modulo[] = [
     ativo: true,
     submenu: [
       { rota: '/ti/escritorio', label: 'Escritório' },
+      { rota: '/ti/colaboradores', label: 'Colaboradores' },
       { rota: '/ti/equipamentos', label: 'Equipamentos' },
       { rota: '/ti/patrimonio', label: 'Patrimônio' },
       { rota: '/ti/softwares', label: 'Softwares' },

@@ -24,6 +24,7 @@ import Categorias from './pages/projetos/Categorias';
 import Feriados from './pages/projetos/Feriados';
 import { perfisEditores } from './projetos';
 import TiEscritorio from './pages/ti/TiEscritorio';
+import TiColaboradores from './pages/ti/TiColaboradores';
 import TiEquipamentos from './pages/ti/TiEquipamentos';
 import TiPatrimonio from './pages/ti/TiPatrimonio';
 import TiItem from './pages/ti/TiItem';
@@ -107,6 +108,7 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <Navigate to="escritorio" replace /> },
           { path: 'escritorio', element: <TiEscritorio /> },
+          { path: 'colaboradores', element: <TiColaboradores /> },
           { path: 'equipamentos', element: <TiEquipamentos /> },
           { path: 'patrimonio', element: <TiPatrimonio /> },
           { path: 'softwares', element: <TiSoftwares /> },

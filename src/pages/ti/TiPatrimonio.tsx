@@ -12,7 +12,7 @@ import { ErrorAlert } from '../../components/ErrorAlert';
 import { FichaEquipamento } from '../../components/ti/FichaEquipamento';
 import { NovoPeriferico } from '../../components/ti/NovoPeriferico';
 import { EditarItem } from '../../components/ti/Perifericos';
-import { Carregando, ErroTi, FaixaGlpiFora, IconeBem, NomeResponsavel } from '../../components/ti/Partes';
+import { Carregando, ErroTi, FaixaGlpiFora, IconeBem, NomeDepartamento, NomeResponsavel } from '../../components/ti/Partes';
 import {
   baixarArquivo,
   equipamentoMinimo,
@@ -26,7 +26,7 @@ import {
   useLarguraMinima,
   useMudarParams,
   usePatrimonioTi,
-  useSalasTi,
+  useDepartamentosTi,
 } from '../../components/ti/comum';
 import type { FiltroPatrimonioTi, ItemPatrimonioTi, RefItemTi, SlugItemTi } from '../../types/ti';
 
@@ -50,12 +50,12 @@ export default function TiPatrimonio() {
   const mudarParams = useMudarParams();
   const { data, isLoading, error } = usePatrimonioTi();
   const equipamentos = useEquipamentosTi();
-  const salas = useSalasTi();
+  const departamentos = useDepartamentosTi();
   const [novo, setNovo] = useState(false);
   const [selecionados, setSelecionados] = useState<ReadonlySet<string>>(() => new Set());
 
   const tipo = params.get('tipo');
-  const sala = params.get('sala');
+  const depto = params.get('departamento');
   const responsavel = params.get('resp') ?? '';
   const semPatrimonio = params.get('sem') === '1';
 
@@ -66,11 +66,11 @@ export default function TiPatrimonio() {
   const termo = normalizar(responsavel.trim());
   const linhas = todos
     .filter((i) => !tipo || (ehSlug(tipo) ? slugDe[i.itemtype] === tipo : i.tipo === tipo))
-    .filter((i) => !sala || String(i.sala?.id) === sala)
+    .filter((i) => !depto || (depto === 'sem' ? !i.departamento : String(i.departamento?.id) === depto))
     .filter((i) => !termo || normalizar(i.responsavel?.nome).includes(termo))
     .filter((i) => !semPatrimonio || !i.patrimonio)
     .sort((a, b) => SLUGS.indexOf(slugDe[a.itemtype]) - SLUGS.indexOf(slugDe[b.itemtype]) || a.nome.localeCompare(b.nome, 'pt-BR'));
-  const filtrando = !!(tipo || sala || termo || semPatrimonio);
+  const filtrando = !!(tipo || depto || termo || semPatrimonio);
   const valorFiltrado = linhas.reduce((s, i) => s + (i.valor ?? 0), 0);
 
   // Tipos do bem (Notebook, Mouse...) que aparecem, para o filtro fino
@@ -79,7 +79,7 @@ export default function TiPatrimonio() {
   // Mesmos filtros da tela, no formato do backend
   const filtroApi: FiltroPatrimonioTi = {
     tipo: tipo ?? undefined,
-    sala: sala ?? undefined,
+    departamento: depto ?? undefined,
     responsavel: responsavel.trim() || undefined,
     semPatrimonio: semPatrimonio || undefined,
   };
@@ -194,15 +194,15 @@ export default function TiPatrimonio() {
 
           <Filtros
             tipo={tipo}
-            sala={sala}
+            depto={depto}
             responsavel={responsavel}
             semPatrimonio={semPatrimonio}
             tiposDoBem={tiposDoBem}
-            salas={salas.data ?? []}
-            ativos={[tipo, sala, termo, semPatrimonio].filter(Boolean).length}
+            departamentos={departamentos.data ?? []}
+            ativos={[tipo, depto, termo, semPatrimonio].filter(Boolean).length}
             onMudar={mudar}
             // O item aberto (?item=) fica: só os filtros saem
-            onLimpar={() => mudarParams({ tipo: null, sala: null, resp: null, sem: null })}
+            onLimpar={() => mudarParams({ tipo: null, departamento: null, resp: null, sem: null })}
           />
 
           {linhas.length === 0 ? (
@@ -332,21 +332,21 @@ const campoFiltro =
  */
 function Filtros({
   tipo,
-  sala,
+  depto,
   responsavel,
   semPatrimonio,
   tiposDoBem,
-  salas,
+  departamentos,
   ativos,
   onMudar,
   onLimpar,
 }: {
   tipo: string | null;
-  sala: string | null;
+  depto: string | null;
   responsavel: string;
   semPatrimonio: boolean;
   tiposDoBem: string[];
-  salas: { id: number; nome: string }[];
+  departamentos: { id: number; nome: string }[];
   ativos: number;
   onMudar: (chave: string, valor: string | null) => void;
   onLimpar: () => void;
@@ -376,9 +376,14 @@ function Filtros({
           </optgroup>
         )}
       </select>
-      <select value={sala ?? ''} onChange={(e) => onMudar('sala', e.target.value || null)} aria-label="Filtrar por sala" className={`${campoFiltro} lg:w-40`}>
-        <option value="">Todas as salas</option>
-        {salas
+      <select
+        value={depto ?? ''}
+        onChange={(e) => onMudar('departamento', e.target.value || null)}
+        aria-label="Filtrar por departamento"
+        className={`${campoFiltro} lg:w-48`}
+      >
+        <option value="">Todos os departamentos</option>
+        {departamentos
           .slice()
           .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
           .map((s) => (
@@ -386,6 +391,7 @@ function Filtros({
               {s.nome}
             </option>
           ))}
+        <option value="sem">Sem departamento</option>
       </select>
       <div className="relative min-w-0 lg:w-56 lg:shrink">
         <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" aria-hidden="true" />
@@ -464,14 +470,8 @@ function Responsavel({ i }: { i: ItemPatrimonioTi }) {
   return <NomeResponsavel responsavel={i.responsavel} className="text-neutral-800" />;
 }
 
-function Sala({ i }: { i: ItemPatrimonioTi }) {
-  if (!i.sala) return <span className="text-neutral-400">—</span>;
-  return (
-    <span className="inline-flex max-w-full items-center gap-1.5">
-      <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: i.sala.cor ?? '#64748B' }} />
-      <span className="truncate">{i.sala.nome}</span>
-    </span>
-  );
+function Departamento({ i }: { i: ItemPatrimonioTi }) {
+  return <NomeDepartamento departamento={i.departamento} />;
 }
 
 function Garantia({ ate }: { ate: string | null }) {
@@ -550,10 +550,10 @@ const cel = 'px-2 py-2.5 align-middle first:pl-4 last:pr-4';
 const th = `${cel} sticky top-0 z-10 whitespace-nowrap bg-neutral-50 shadow-[inset_0_-1px_0_theme(colors.neutral.200)]`;
 
 /** O que as colunas escondidas diriam, para o tooltip da linha. */
-function detalhesOcultos(i: ItemPatrimonioTi, comSalaEstado: boolean, comCompra: boolean) {
+function detalhesOcultos(i: ItemPatrimonioTi, comDeptoEstado: boolean, comCompra: boolean) {
   const partes: string[] = [];
-  if (!comSalaEstado) {
-    if (i.sala) partes.push(`Sala ${i.sala.nome}`);
+  if (!comDeptoEstado) {
+    if (i.departamento) partes.push(i.departamento.nome);
     if (i.estado) partes.push(i.estado);
   }
   if (!comCompra) {
@@ -565,11 +565,11 @@ function detalhesOcultos(i: ItemPatrimonioTi, comSalaEstado: boolean, comCompra:
 }
 
 /**
- * Tabela a partir de md, sem rolagem lateral: as colunas entram por prioridade. Sala e estado a partir de 1024px;
+ * Tabela a partir de md, sem rolagem lateral: as colunas entram por prioridade. Departamento e estado a partir de 1024px;
  * compra/NF e garantia a partir de 1440px. O que fica de fora aparece no tooltip da linha.
  */
 function Tabela({ linhas, onAbrir, selecionados, onSelecionar }: { linhas: ItemPatrimonioTi[]; onAbrir: (i: ItemPatrimonioTi) => void } & PropsSelecao) {
-  const comSalaEstado = useLarguraMinima(1024);
+  const comDeptoEstado = useLarguraMinima(1024);
   const comCompra = useLarguraMinima(1440);
   return (
     // overflow-clip (e não auto): o card arredondado corta, mas não vira área de rolagem, e o th sticky segue a página
@@ -579,9 +579,9 @@ function Tabela({ linhas, onAbrir, selecionados, onSelecionar }: { linhas: ItemP
           <col className="w-11" />
           <col />
           <col className="w-[6.5rem]" />
-          <col className={comSalaEstado ? 'w-[11rem]' : 'w-[38%]'} />
-          {comSalaEstado && <col className="w-[7.5rem]" />}
-          {comSalaEstado && <col className="w-[6.5rem]" />}
+          <col className={comDeptoEstado ? 'w-[11rem]' : 'w-[38%]'} />
+          {comDeptoEstado && <col className="w-[7.5rem]" />}
+          {comDeptoEstado && <col className="w-[6.5rem]" />}
           <col className="w-[7.5rem]" />
           {comCompra && <col className="w-[7.5rem]" />}
           {comCompra && <col className="w-[7rem]" />}
@@ -594,8 +594,8 @@ function Tabela({ linhas, onAbrir, selecionados, onSelecionar }: { linhas: ItemP
             <th className={th}>Bem</th>
             <th className={th}>Patrimônio</th>
             <th className={th}>Responsável</th>
-            {comSalaEstado && <th className={th}>Sala</th>}
-            {comSalaEstado && <th className={th}>Estado</th>}
+            {comDeptoEstado && <th className={th}>Departamento</th>}
+            {comDeptoEstado && <th className={th}>Estado</th>}
             <th className={`${th} text-right`}>Valor</th>
             {comCompra && <th className={th}>Compra · NF</th>}
             {comCompra && <th className={th}>Garantia</th>}
@@ -608,7 +608,7 @@ function Tabela({ linhas, onAbrir, selecionados, onSelecionar }: { linhas: ItemP
               <tr
                 key={`${i.itemtype}-${i.id}`}
                 onClick={() => onAbrir(i)}
-                title={detalhesOcultos(i, comSalaEstado, comCompra)}
+                title={detalhesOcultos(i, comDeptoEstado, comCompra)}
                 className={`cursor-pointer ${marcado ? 'bg-vr-50/60 hover:bg-vr-50' : 'hover:bg-neutral-50'}`}
               >
                 {/* A célula toda marca a caixa; o clique não abre a ficha */}
@@ -647,12 +647,12 @@ function Tabela({ linhas, onAbrir, selecionados, onSelecionar }: { linhas: ItemP
                 <td className={cel}>
                   <Responsavel i={i} />
                 </td>
-                {comSalaEstado && (
+                {comDeptoEstado && (
                   <td className={`${cel} truncate text-neutral-600`}>
-                    <Sala i={i} />
+                    <Departamento i={i} />
                   </td>
                 )}
-                {comSalaEstado && <td className={`${cel} truncate text-neutral-600`}>{i.estado ?? <span className="text-neutral-400">—</span>}</td>}
+                {comDeptoEstado && <td className={`${cel} truncate text-neutral-600`}>{i.estado ?? <span className="text-neutral-400">—</span>}</td>}
                 <td className={`${cel} whitespace-nowrap text-right tabular-nums text-neutral-800`}>
                   {i.valor != null ? formatarMoeda(i.valor) : <span className="text-neutral-400">—</span>}
                 </td>
@@ -765,7 +765,7 @@ function Cartoes({ linhas, onAbrir, selecionados, onSelecionar }: { linhas: Item
                       <Responsavel i={i} />
                     </span>
                     <span className="min-w-0 truncate">
-                      <Sala i={i} />
+                      <Departamento i={i} />
                     </span>
                     <span>Compra {i.dataCompra ? formatarData(i.dataCompra) : '—'}</span>
                     <span>

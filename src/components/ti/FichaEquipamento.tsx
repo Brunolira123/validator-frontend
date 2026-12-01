@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AppWindow,
@@ -46,7 +47,7 @@ import { BotaoEtiqueta, BotaoTermo } from './Documentos';
 import { EditarPatrimonio } from './EditarPatrimonio';
 import { alvoDaFicha } from './patrimonioForm';
 import { AbaPerifericos } from './Perifericos';
-import { BarraUso, Bolinha, Carregando, ErroTi, FaixaGlpiFora, IconeGrupo, NomeResponsavel, UltimaColeta } from './Partes';
+import { BarraUso, Bolinha, Carregando, ErroTi, FaixaGlpiFora, IconeGrupo, NomeDepartamento, NomeResponsavel, UltimaColeta } from './Partes';
 import { documentoTexto } from './documento';
 
 interface Props {
@@ -291,7 +292,9 @@ function MiniCard({ rotulo, children, title }: { rotulo: string; children: React
 }
 
 function MiniCards({ e }: { e: EquipamentoTi }) {
+  const navigate = useNavigate();
   const pessoa = pessoaDe(e);
+  const colaboradorId = e.responsavel?.colaboradorId;
   const detalheResponsavel = e.responsavel
     ? [documentoTexto(e.responsavel), e.responsavel.desde && `desde ${formatarData(e.responsavel.desde)}`, e.responsavel.observacao]
         .filter(Boolean)
@@ -307,6 +310,16 @@ function MiniCards({ e }: { e: EquipamentoTi }) {
             <span className="font-normal text-neutral-500">
               {pessoa.nome} <span className="text-xs">(logado)</span>
             </span>
+          ) : colaboradorId ? (
+            // A ficha fecha com a troca de página (ou a tela de Colaboradores fecha ao ver o ?c=)
+            <button
+              type="button"
+              onClick={() => navigate(`/ti/colaboradores?c=${colaboradorId}`)}
+              className="flex min-h-6 max-w-full items-center rounded text-left text-vr-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500"
+              aria-label={`Abrir o colaborador ${e.responsavel?.nome}`}
+            >
+              <NomeResponsavel responsavel={e.responsavel} />
+            </button>
           ) : (
             <NomeResponsavel responsavel={e.responsavel} />
           )
@@ -314,7 +327,9 @@ function MiniCards({ e }: { e: EquipamentoTi }) {
           <span className="font-normal text-neutral-400">—</span>
         )}
       </MiniCard>
-      <MiniCard rotulo="Sala">{e.sala ? e.sala.nome : <span className="font-normal text-neutral-400">sem sala</span>}</MiniCard>
+      <MiniCard rotulo="Departamento">
+        <NomeDepartamento departamento={e.departamento} vazio="sem departamento" />
+      </MiniCard>
       <MiniCard rotulo="Idade" title={e.idadeOrigem ? origemIdadeTexto[e.idadeOrigem] : undefined}>
         {e.idadeAnos != null ? (
           <span className="flex items-center gap-1.5">
@@ -352,14 +367,26 @@ function Alertas({ e }: { e: EquipamentoTi }) {
 
 // ---------- Aba Resumo ----------
 
-function CardIcone({ icone: Icone, titulo, children }: { icone: LucideIcon; titulo: ReactNode; children?: ReactNode }) {
+function CardIcone({
+  icone: Icone,
+  titulo,
+  title,
+  children,
+}: {
+  icone: LucideIcon;
+  titulo: ReactNode;
+  title?: string;
+  children?: ReactNode;
+}) {
   return (
     <div className="flex min-w-0 items-start gap-3">
       <span className="shrink-0 rounded-lg bg-vr-50 p-2 text-vr-600">
         <Icone size={18} aria-hidden="true" />
       </span>
       <div className="min-w-0">
-        <p className="break-words text-sm font-semibold text-neutral-900">{titulo}</p>
+        <p className="break-words text-sm font-semibold text-neutral-900" title={title}>
+          {titulo}
+        </p>
         {children && <div className="mt-0.5 text-xs text-neutral-500">{children}</div>}
       </div>
     </div>
@@ -393,7 +420,7 @@ function AbaResumo({ f, onSoftwares, onEditar }: { f: FichaEquipamentoTi; onSoft
     <>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {cpu?.modelo && (
-          <CardIcone icone={Cpu} titulo={cpu.modelo}>
+          <CardIcone icone={Cpu} titulo={cpu.modeloCurto || cpu.modelo} title={cpu.modeloCurto ? cpu.modelo ?? undefined : undefined}>
             {[cpu.nucleos && `${cpu.nucleos} núcleos`, cpu.frequenciaMhz && ghz(cpu.frequenciaMhz)].filter(Boolean).join(' · ')}
           </CardIcone>
         )}
@@ -435,7 +462,7 @@ function AbaResumo({ f, onSoftwares, onEditar }: { f: FichaEquipamentoTi; onSoft
 
       <section>
         <Titulo>Discos</Titulo>
-        <Discos discos={f.discos} />
+        <Discos discos={f.discos} sistema={f.discosSistema ?? []} />
       </section>
 
       <SoftwaresQueImportam f={f} onSoftwares={onSoftwares} />
@@ -452,15 +479,43 @@ function ordemVolume(v: VolumeTi) {
   return v.monitorado ? 0 : v.nuvem ? 1 : 2;
 }
 
-function Discos({ discos }: { discos: VolumeTi[] }) {
-  if (discos.length === 0) return <Vazio>Nenhum volume informado.</Vazio>;
+/** Os monitorados e a nuvem; os do sistema (recuperação, OEM, pequenos) ficam atrás de um botão. */
+function Discos({ discos, sistema }: { discos: VolumeTi[]; sistema: VolumeTi[] }) {
+  const [verSistema, setVerSistema] = useState(false);
+  if (discos.length === 0 && sistema.length === 0) return <Vazio>Nenhum volume informado.</Vazio>;
   const lista = [...discos].sort((a, b) => ordemVolume(a) - ordemVolume(b));
   return (
-    <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-      {lista.map((v, i) => (
-        <DiscoCard key={`${v.nome}-${v.pontoMontagem}-${i}`} v={v} />
-      ))}
-    </ul>
+    <>
+      {lista.length > 0 && (
+        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {lista.map((v, i) => (
+            <DiscoCard key={`${v.nome}-${v.pontoMontagem}-${i}`} v={v} />
+          ))}
+        </ul>
+      )}
+      {sistema.length > 0 && (
+        <>
+          <button
+            type="button"
+            onClick={() => setVerSistema((v) => !v)}
+            aria-expanded={verSistema}
+            className="mt-2 inline-flex min-h-9 items-center gap-1 rounded text-xs font-medium text-neutral-600 hover:text-neutral-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500"
+          >
+            {verSistema ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+            {verSistema
+              ? 'ocultar os volumes do sistema'
+              : `mostrar ${sistema.length} ${sistema.length === 1 ? 'volume do sistema' : 'volumes do sistema'}`}
+          </button>
+          {verSistema && (
+            <ul className="mt-1 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {sistema.map((v, i) => (
+                <DiscoCard key={`s-${v.nome}-${v.pontoMontagem}-${i}`} v={v} />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </>
   );
 }
 
@@ -522,8 +577,13 @@ function Cripto({ v }: { v: VolumeTi }) {
 }
 
 function SoftwaresQueImportam({ f, onSoftwares }: { f: FichaEquipamentoTi; onSoftwares: () => void }) {
-  const grupos = Object.entries(f.contagemPorGrupo).filter(([g, n]) => g !== GRUPO_OUTROS && n > 0);
-  const outros = f.contagemPorGrupo[GRUPO_OUTROS] ?? 0;
+  // 1.14: o backend dá os grupos e a ordem (gruposQueImportam); o resto entra no "+ N outros"
+  const ordem = f.gruposQueImportam ?? Object.keys(f.contagemPorGrupo).filter((g) => g !== GRUPO_OUTROS);
+  const grupos = ordem.map((g) => [g, f.contagemPorGrupo[g] ?? 0] as const).filter(([, n]) => n > 0);
+  const nosGrupos = new Set(grupos.map(([g]) => g));
+  const outros = Object.entries(f.contagemPorGrupo)
+    .filter(([g]) => !nosGrupos.has(g))
+    .reduce((s, [, n]) => s + n, 0);
   if (grupos.length === 0 && outros === 0) return null;
   const remotos = [...new Set(f.softwares.filter((s) => s.grupo === GRUPO_ACESSO_REMOTO).map((s) => s.nome))];
   const chip =

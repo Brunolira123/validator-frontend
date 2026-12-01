@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Monitor, Search } from 'lucide-react';
 import { Card } from '../../components/Card';
 import { FichaEquipamento } from '../../components/ti/FichaEquipamento';
-import { BarraUso, Bolinha, Carregando, ErroTi, FaixaGlpiFora, UltimaColeta } from '../../components/ti/Partes';
+import { BarraUso, Bolinha, Carregando, ErroTi, FaixaGlpiFora, NomeDepartamento, UltimaColeta } from '../../components/ti/Partes';
 import {
   corUso,
   IDADE_TROCA,
@@ -15,15 +15,15 @@ import {
   statusEmOrdem,
   useEquipamentosTi,
   useMudarParams,
-  useSalasTi,
+  useDepartamentosTi,
 } from '../../components/ti/comum';
 import type { EquipamentoTi, StatusEquipamento } from '../../types/ti';
 
-// Nome | Responsável | Sala | Modelo (sistema embaixo) | Patrimônio | Idade | Disco | Coleta | Status
+// Nome | Responsável | Departamento | Modelo (sistema embaixo) | Patrimônio | Idade | Disco | Coleta | Status
 const colunas =
-  'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_6rem_minmax(0,1.2fr)_5.5rem_4rem_5.5rem_4.5rem_6rem]';
+  'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7.5rem_minmax(0,1.2fr)_5.5rem_4rem_5.5rem_4.5rem_6rem]';
 
-const SEM_SALA = 'sem';
+const SEM_DEPTO = 'sem';
 
 /** Rótulo curto para caber na coluna. */
 const statusCurto: Record<StatusEquipamento, string> = {
@@ -45,11 +45,11 @@ export default function TiEquipamentos() {
   const [params] = useSearchParams();
   const mudarParams = useMudarParams();
   const { data, isLoading, error } = useEquipamentosTi();
-  const salas = useSalasTi();
+  const departamentos = useDepartamentosTi();
   const [abertoId, setAbertoId] = useState<number | null>(null);
   const busca = params.get('q') ?? '';
   const status = params.get('status') as StatusEquipamento | null;
-  const sala = params.get('sala');
+  const depto = params.get('departamento');
 
   // Parte da URL atual (useMudarParams): dois filtros mudados em seguida não se apagam
   const mudar = (chave: string, valor: string | null) => mudarParams({ [chave]: valor });
@@ -59,11 +59,11 @@ export default function TiEquipamentos() {
   const termo = normalizar(busca.trim());
   const linhas = todos
     .filter((e) => !status || e.status === status)
-    .filter((e) => !sala || (sala === SEM_SALA ? !e.sala : String(e.sala?.id) === sala))
+    .filter((e) => !depto || (depto === SEM_DEPTO ? !e.departamento : String(e.departamento?.id) === depto))
     .filter(
       (e) =>
         !termo ||
-        [e.nome, e.responsavel?.nome, e.usuarioLogado, e.modelo, e.fabricante, e.serie, e.patrimonio, e.sistema, e.sala?.nome].some(
+        [e.nome, e.responsavel?.nome, e.usuarioLogado, e.modelo, e.fabricante, e.serie, e.patrimonio, e.sistema, e.departamento?.nome].some(
           (v) => normalizar(v).includes(termo),
         ),
     )
@@ -79,9 +79,9 @@ export default function TiEquipamentos() {
       {data && <FaixaGlpiFora fonteDisponivel={data.fonteDisponivel} atualizadoEm={data.atualizadoEm} />}
 
       {data && todos.length > 0 && (
-        <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center">
+        <div className="mb-4 flex flex-col gap-3 min-[1360px]:flex-row min-[1360px]:items-center">
           <div className="flex flex-col gap-2 sm:flex-row">
-            <div className="relative sm:w-72 xl:w-56">
+            <div className="relative sm:w-72 min-[1360px]:w-52">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" aria-hidden="true" />
               <input
                 type="search"
@@ -93,13 +93,13 @@ export default function TiEquipamentos() {
               />
             </div>
             <select
-              value={sala ?? ''}
-              onChange={(ev) => mudar('sala', ev.target.value || null)}
-              aria-label="Filtrar por sala"
-              className="min-h-11 rounded-lg border border-neutral-300 bg-white px-3 text-sm md:min-h-9 focus:outline-none focus:ring-2 focus:ring-vr-500 sm:w-48 xl:w-44"
+              value={depto ?? ''}
+              onChange={(ev) => mudar('departamento', ev.target.value || null)}
+              aria-label="Filtrar por departamento"
+              className="min-h-11 rounded-lg border border-neutral-300 bg-white px-3 text-sm md:min-h-9 focus:outline-none focus:ring-2 focus:ring-vr-500 sm:w-52 min-[1360px]:w-48"
             >
-              <option value="">Todas as salas</option>
-              {(salas.data ?? [])
+              <option value="">Todos os departamentos</option>
+              {(departamentos.data ?? [])
                 .slice()
                 .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
                 .map((s) => (
@@ -107,11 +107,11 @@ export default function TiEquipamentos() {
                     {s.nome}
                   </option>
                 ))}
-              <option value={SEM_SALA}>Sem sala</option>
+              <option value={SEM_DEPTO}>Sem departamento</option>
             </select>
           </div>
-          {/* Em notebook (1280+) busca, sala e status cabem numa linha só */}
-          <div role="group" aria-label="Filtrar por status" className="flex flex-wrap gap-2 xl:flex-nowrap">
+          {/* A partir de 1360px busca, departamento e status cabem numa linha só */}
+          <div role="group" aria-label="Filtrar por status" className="flex flex-wrap gap-2 min-[1360px]:flex-nowrap">
             {statusEmOrdem.map((s) => {
               const n = todos.filter((e) => e.status === s).length;
               const ativo = status === s;
@@ -121,7 +121,7 @@ export default function TiEquipamentos() {
                   type="button"
                   aria-pressed={ativo}
                   onClick={() => mudar('status', ativo ? null : s)}
-                  className={`inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm transition-colors md:min-h-9 xl:px-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500 focus-visible:ring-offset-1 ${
+                  className={`inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm transition-colors md:min-h-9 min-[1360px]:px-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500 focus-visible:ring-offset-1 ${
                     ativo ? 'border-neutral-800 bg-neutral-800 text-white' : `${tomChip[s]} hover:brightness-95`
                   } ${n === 0 && !ativo ? 'opacity-60' : ''}`}
                 >
@@ -156,7 +156,7 @@ export default function TiEquipamentos() {
           >
             <span>Nome</span>
             <span>Responsável</span>
-            <span>Sala</span>
+            <span>Departamento</span>
             <span>Modelo</span>
             <span>Patrimônio</span>
             <span>Idade</span>
@@ -214,14 +214,7 @@ function Linha({ e, onAbrir }: { e: EquipamentoTi; onAbrir: () => void }) {
         )}
       </span>
       <span className="min-w-0 truncate text-neutral-600">
-        {e.sala ? (
-          <span className="inline-flex max-w-full items-center gap-1.5">
-            <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: e.sala.cor ?? '#64748B' }} />
-            <span className="truncate">{e.sala.nome}</span>
-          </span>
-        ) : (
-          <span className="text-neutral-400">sem sala</span>
-        )}
+        <NomeDepartamento departamento={e.departamento} vazio="sem departamento" />
       </span>
       <span className="min-w-0 text-right lg:text-left" title={[modelo, e.sistema].filter(Boolean).join(' · ') || undefined}>
         <span className="block truncate text-neutral-700">{e.modelo ?? e.fabricante ?? '—'}</span>

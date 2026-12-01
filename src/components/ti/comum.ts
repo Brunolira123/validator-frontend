@@ -39,7 +39,9 @@ export const chavesTi = {
   alertas: ['ti', 'alertas'] as const,
   resumo: ['ti', 'resumo'] as const,
   mapa: ['ti', 'mapa'] as const,
-  salas: ['ti', 'salas'] as const,
+  departamentos: ['ti', 'departamentos'] as const,
+  colaboradores: (filtro: object) => ['ti', 'colaboradores', filtro] as const,
+  colaborador: (id: number) => ['ti', 'colaborador', id] as const,
   estados: (tipo: SlugItemTi) => ['ti', 'estados', tipo] as const,
   alteracoesItem: (tipo: SlugItemTi, id: number) => ['ti', 'alteracoes-item', tipo, id] as const,
   perifericos: (incluirOcultos: boolean) => ['ti', 'perifericos', incluirOcultos] as const,
@@ -120,8 +122,13 @@ export function useMapaTi() {
   return useQuery({ queryKey: chavesTi.mapa, queryFn: tiApi.mapa, ...opcoes });
 }
 
-export function useSalasTi() {
-  return useQuery({ queryKey: chavesTi.salas, queryFn: tiApi.salas, ...opcoes });
+export function useDepartamentosTi() {
+  return useQuery({ queryKey: chavesTi.departamentos, queryFn: tiApi.departamentos, ...opcoes });
+}
+
+/** Todos os ativos, para o seletor de responsável e o destino do desligamento. */
+export function useColaboradoresTi() {
+  return useQuery({ queryKey: chavesTi.colaboradores({}), queryFn: () => tiApi.colaboradores(), ...opcoes });
 }
 
 export function usePatrimonioTi() {
@@ -130,7 +137,7 @@ export function usePatrimonioTi() {
 
 /** Depois de gravar qualquer bem: o que mostra patrimônio, responsável, vínculo ou valor recarrega. */
 export function invalidarBens(qc: QueryClient) {
-  for (const k of ['equipamentos', 'ficha', 'resumo', 'alertas', 'patrimonio', 'perifericos', 'periferico', 'alteracoes', 'alteracoes-item']) {
+  for (const k of ['equipamentos', 'ficha', 'resumo', 'alertas', 'patrimonio', 'perifericos', 'periferico', 'alteracoes', 'alteracoes-item', 'colaboradores', 'colaborador']) {
     qc.invalidateQueries({ queryKey: ['ti', k] });
   }
 }
@@ -192,7 +199,7 @@ export function equipamentoMinimo(id: number, nome: string, responsavel: string 
     patrimonio: null,
     estado: null,
     local: null,
-    sala: null,
+    departamento: null,
     ultimaColeta: null,
     ultimoBoot: null,
     sistema: null,

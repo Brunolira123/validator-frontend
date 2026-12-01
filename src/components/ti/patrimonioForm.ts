@@ -1,8 +1,7 @@
 import { isAxiosError } from 'axios';
 import { mensagemErro } from '../../api/erro';
-import type { AquisicaoTi, FichaEquipamentoTi, PatrimonioRequest, PerifericoTi, ResponsavelTi, SlugItemTi, VinculoTi } from '../../types/ti';
+import type { AquisicaoTi, FichaEquipamentoTi, PatrimonioRequest, PerifericoTi, ResponsavelTi, SlugItemTi } from '../../types/ti';
 import { slugDe } from './comum';
-import { erroDocumento, soDigitos } from './documento';
 
 /** O bem que o editor grava: computador, monitor, periférico ou impressora. */
 export interface AlvoPatrimonio {
@@ -53,17 +52,12 @@ export function alvoDoPeriferico(p: PerifericoTi): AlvoPatrimonio {
 export interface FormPatrimonio {
   patrimonio: string;
   estadoId: string;
+  /** 1.14: o responsável é um colaborador (vínculo e documento ficam no cadastro dele). */
+  colaboradorId: number | null;
+  /** O nome, para mostrar; sem colaboradorId, um responsável antigo só com o nome. */
   responsavel: string;
   responsavelDesde: string;
   responsavelObservacao: string;
-  responsavelVinculo: VinculoTi | '';
-  /** Só os dígitos do documento novo; o atual nunca vem completo do backend. */
-  responsavelDocumento: string;
-  /** O documento atual, mascarado (só leitura). */
-  documentoAtual: string | null;
-  documentoTipo: string | null;
-  /** false: mostra o atual com o botão "Alterar" e não envia nada. true: o campo vale (vazio apaga). */
-  alterandoDocumento: boolean;
   dataCompra: string;
   fornecedor: string;
   notaFiscal: string;
@@ -78,14 +72,10 @@ export type MudaForm = <K extends keyof FormPatrimonio>(k: K, v: FormPatrimonio[
 export const formVazio: FormPatrimonio = {
   patrimonio: '',
   estadoId: '',
+  colaboradorId: null,
   responsavel: '',
   responsavelDesde: '',
   responsavelObservacao: '',
-  responsavelVinculo: '',
-  responsavelDocumento: '',
-  documentoAtual: null,
-  documentoTipo: null,
-  alterandoDocumento: true,
   dataCompra: '',
   fornecedor: '',
   notaFiscal: '',
@@ -101,14 +91,10 @@ export function doAlvo(alvo: AlvoPatrimonio): FormPatrimonio {
   return {
     patrimonio: alvo.patrimonio ?? '',
     estadoId: alvo.estadoId != null ? String(alvo.estadoId) : '',
+    colaboradorId: r?.colaboradorId ?? null,
     responsavel: r?.nome ?? '',
     responsavelDesde: r?.desde ?? '',
     responsavelObservacao: r?.observacao ?? '',
-    responsavelVinculo: r?.vinculo ?? '',
-    responsavelDocumento: '',
-    documentoAtual: r?.documento ?? null,
-    documentoTipo: r?.documentoTipo ?? null,
-    alterandoDocumento: !r?.documento,
     dataCompra: a?.dataCompra ?? '',
     fornecedor: a?.fornecedor ?? '',
     notaFiscal: a?.notaFiscal ?? '',
@@ -126,19 +112,16 @@ const inteiro = (s: string) => (s.trim() === '' ? null : Number(s));
 /** Só o que mudou: ausente não muda no backend; campo esvaziado vai como null. */
 export function diferencas(antes: FormPatrimonio, depois: FormPatrimonio): PatrimonioRequest {
   const corpo: PatrimonioRequest = {};
-  const raiz = ['patrimonio', 'responsavel', 'responsavelDesde', 'responsavelObservacao'] as const;
-  for (const c of raiz) if (texto(antes[c]) !== texto(depois[c])) corpo[c] = texto(depois[c]);
-  if (inteiro(antes.estadoId) !== inteiro(depois.estadoId)) corpo.estadoId = inteiro(depois.estadoId);
-  if (antes.responsavelVinculo !== depois.responsavelVinculo) corpo.responsavelVinculo = depois.responsavelVinculo || null;
-  // O documento só vai se foi digitado um novo; campo aberto e vazio apaga o atual
-  if (depois.alterandoDocumento) {
-    const d = soDigitos(depois.responsavelDocumento);
-    if (d) corpo.responsavelDocumento = d;
-    else if (depois.documentoAtual) corpo.responsavelDocumento = null;
+  for (const c of ['patrimonio', 'responsavelDesde', 'responsavelObservacao'] as const) {
+    if (texto(antes[c]) !== texto(depois[c])) corpo[c] = texto(depois[c]);
   }
-  // Sem nome o backend apaga o responsável inteiro: os nulls dos outros campos sobram
-  if (!texto(depois.responsavel)) {
-    for (const c of ['responsavelDesde', 'responsavelObservacao', 'responsavelDocumento', 'responsavelVinculo'] as const) {
+  if (inteiro(antes.estadoId) !== inteiro(depois.estadoId)) corpo.estadoId = inteiro(depois.estadoId);
+  // Trocou de colaborador, ou tirou o responsável (também o antigo, só com o nome): null apaga
+  const tirou = !!texto(antes.responsavel) && !texto(depois.responsavel);
+  if (antes.colaboradorId !== depois.colaboradorId || tirou) corpo.colaboradorId = depois.colaboradorId;
+  // Sem responsável o backend apaga a entrega inteira: os nulls de desde e observação sobram
+  if (depois.colaboradorId == null && !texto(depois.responsavel)) {
+    for (const c of ['responsavelDesde', 'responsavelObservacao'] as const) {
       if (c in corpo && corpo[c] == null) delete corpo[c];
     }
   }
@@ -155,27 +138,6 @@ export function diferencas(antes: FormPatrimonio, depois: FormPatrimonio): Patri
   if (!depois.garantiaVitalicia && (mesesAntes !== mesesDepois || antes.garantiaVitalicia)) aq.garantiaMeses = mesesDepois;
   if (Object.keys(aq).length > 0) corpo.aquisicao = aq;
   return corpo;
-}
-
-/**
- * O que impede salvar o responsável: documento inválido, ou vínculo/documento novos sem nome (apagar o nome apaga o
- * responsável inteiro, então o vínculo que já estava não conta). `tentou`: cobra o tamanho do documento.
- */
-export function errosResponsavel(antes: FormPatrimonio, f: FormPatrimonio, tentou: boolean) {
-  const documento = f.alterandoDocumento ? erroDocumento(f.responsavelDocumento, tentou) : null;
-  const vinculoNovo = !!f.responsavelVinculo && f.responsavelVinculo !== antes.responsavelVinculo;
-  const documentoNovo = f.alterandoDocumento && soDigitos(f.responsavelDocumento) !== '';
-  const semNome = !texto(f.responsavel) && (vinculoNovo || documentoNovo);
-  return {
-    documento,
-    nome: semNome ? 'Informe o nome junto com o vínculo ou o documento' : null,
-  };
-}
-
-/** true se algo do responsável impede salvar (com o tamanho do documento cobrado). */
-export function responsavelInvalido(antes: FormPatrimonio, f: FormPatrimonio) {
-  const e = errosResponsavel(antes, f, true);
-  return !!(e.documento || e.nome);
 }
 
 /** Leitura no GLPI (estados, fornecedores, tipos): o 403 traz a mensagem do backend, o 503 é o GLPI fora do ar. */

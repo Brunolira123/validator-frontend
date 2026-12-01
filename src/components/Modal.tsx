@@ -18,6 +18,9 @@ const sizes = {
  * Tela cheia no mobile, card centralizado a partir de `sm`. A linha de botões de quem usa leva a classe `acoes-modal`
  * para ficar presa no rodapé no mobile.
  */
+/** Modais abertos, do mais antigo ao mais novo: o Esc fecha só o de cima (o cadastro aberto sobre o editor). */
+const pilha: object[] = [];
+
 export function Modal({ title, onClose, size = 'lg', children }: Props) {
   const onCloseRef = useRef(onClose);
   useEffect(() => {
@@ -26,16 +29,19 @@ export function Modal({ title, onClose, size = 'lg', children }: Props) {
 
   useEffect(() => {
     // Captura: se o modal estiver sobre o Drawer, o Esc fecha só o modal
+    const eu = {};
+    pilha.push(eu);
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
-      onCloseRef.current();
+      if (pilha[pilha.length - 1] === eu) onCloseRef.current();
     };
     document.addEventListener('keydown', handleEsc, true);
     const overflowAnterior = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('keydown', handleEsc, true);
+      pilha.splice(pilha.indexOf(eu), 1);
       document.body.style.overflow = overflowAnterior;
     };
   }, []);

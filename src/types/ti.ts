@@ -1,4 +1,4 @@
-// ===== TI Interna (inventário dos PCs da empresa, lido do GLPI; contrato do backend 1.13.1) =====
+// ===== TI Interna (inventário dos PCs da empresa, lido do GLPI; contrato do backend 1.14.0) =====
 // LocalDateTime vem no fuso de São Paulo sem offset ("2026-11-27T14:09:23"); LocalDate como "aaaa-mm-dd";
 // atualizadoEm é Instant (com Z). Valores em número (BigDecimal no backend).
 
@@ -21,8 +21,10 @@ export interface FonteTi {
 /** Vínculo do responsável com a empresa (1.13.1); o termo exige. */
 export type VinculoTi = 'CLT' | 'PJ' | 'ESTAGIO' | 'OUTRO';
 
-/** Cadastrado no portal (o GLPI não guarda). */
+/** O colaborador responsável (cadastro do portal) e a entrega (desde, observação), por item. */
 export interface ResponsavelTi {
+  /** Id em /ti/colaboradores; null só em responsável antigo sem colaborador. */
+  colaboradorId?: number | null;
   nome: string;
   desde: string | null;
   observacao: string | null;
@@ -32,10 +34,15 @@ export interface ResponsavelTi {
   vinculo?: VinculoTi | null;
 }
 
-export interface SalaResumoTi {
+/**
+ * Departamento de um bem (1.14): o do colaborador responsável (COLABORADOR) ou, sem ele, o definido no item (ITEM).
+ * Periférico ligado a um PC segue o PC. Ausente/null = sem departamento.
+ */
+export interface DepartamentoResumoTi {
   id: number;
   nome: string;
   cor: string | null;
+  origem: 'COLABORADOR' | 'ITEM';
 }
 
 export interface EquipamentoTi {
@@ -55,8 +62,7 @@ export interface EquipamentoTi {
   usuarioLogado: string | null;
   // `usuario` e `usuarioOrigem` ficaram obsoletos na 1.11.0: use responsavel e usuarioLogado
   local: string | null;
-  /** Sala do mapa que contém a mesa; null sem mesa ou fora das salas. */
-  sala: SalaResumoTi | null;
+  departamento?: DepartamentoResumoTi | null;
   ultimaColeta: string | null;
   ultimoBoot: string | null;
   sistema: string | null;
@@ -117,7 +123,8 @@ export interface EventoHistoricoTi {
 export interface FichaEquipamentoTi extends FonteTi, EquipamentoTi {
   estadoId: number | null;
   hardware: {
-    processador: { modelo: string | null; nucleos: number | null; frequenciaMhz: number | null } | null;
+    /** modeloCurto: "Core i5-8265U" (sem fabricante, (R), (TM), CPU e frequência). */
+    processador: { modelo: string | null; modeloCurto?: string | null; nucleos: number | null; frequenciaMhz: number | null } | null;
     memoria: { totalMb: number | null; pentes: { tipo: string | null; tamanhoMb: number | null }[] } | null;
     discosFisicos: { modelo: string | null; capacidadeMb: number | null; tipo: 'SSD' | 'HDD' | null }[];
     bateria: { modelo: string | null; fabricadaEm: string | null; capacidadeRealMwh: number | null } | null;
@@ -125,7 +132,10 @@ export interface FichaEquipamentoTi extends FonteTi, EquipamentoTi {
     firmware: { nome: string | null; fabricante: string | null; versao: string | null; data: string | null } | null;
     monitores: { nome: string | null; fabricante: string | null; polegadas: number | null }[];
   } | null;
+  /** Monitorados e nuvem. */
   discos: VolumeTi[];
+  /** Recuperação, DELLSUPPORT, partições sem letra, volumes com menos de 2 GB. */
+  discosSistema?: VolumeTi[];
   sistemaOperacional: {
     nome: string | null;
     versao: string | null;
@@ -153,6 +163,8 @@ export interface FichaEquipamentoTi extends FonteTi, EquipamentoTi {
   softwaresOcultos: number;
   /** Softwares visíveis por grupo, na ordem da configuração, Outros por último. */
   contagemPorGrupo: Record<string, number>;
+  /** Os grupos de "Softwares que importam", na ordem da tela. */
+  gruposQueImportam?: string[];
   /** Até 20 eventos, do mais novo para o mais antigo (GLPI e portal). */
   historico: EventoHistoricoTi[];
   /** Periféricos, monitores e impressoras ligados ao PC, sem o ruído do agente (monitores com tipo "Monitor"). */
@@ -182,6 +194,8 @@ export interface ResumoTi extends FonteTi {
   /** Periféricos, monitores e impressoras (sem ruído e sem baixados); null com o GLPI fora e sem cache. */
   perifericos: number | null;
   valorPerifericos: number | null;
+  /** Todos os departamentos e, se houver bem sem, um último com id null e nome "Sem departamento". */
+  porDepartamento?: { id: number | null; nome: string; cor: string | null; pcs: number; valor: number | null; problemas: number; atencao: number }[];
 }
 
 export interface GrupoAlertaTi {
@@ -233,8 +247,8 @@ export interface MesaTi {
   y: number;
 }
 
-/** Sala da planta em % da planta: (x, y) é o canto superior esquerdo. */
-export interface SalaTi {
+/** Departamento (até a 1.13, sala), com o retângulo em % da planta: (x, y) é o canto superior esquerdo. */
+export interface DepartamentoTi {
   id: number;
   nome: string;
   x: number;
@@ -245,7 +259,7 @@ export interface SalaTi {
   cor: string | null;
 }
 
-export type SalaRequest = Omit<SalaTi, 'id'>;
+export type DepartamentoRequest = Omit<DepartamentoTi, 'id'>;
 
 /** Estado ou fornecedor do GLPI. */
 export interface ItemCadastroTi {
@@ -285,7 +299,7 @@ export interface PerifericoTi {
   /** O do próprio item ou, sem ele, o do PC (responsavelHerdado=true). */
   responsavel: ResponsavelTi | null;
   responsavelHerdado: boolean;
-  sala: SalaResumoTi | null;
+  departamento?: DepartamentoResumoTi | null;
   origem: 'AGENTE' | 'MANUAL';
   aquisicao: AquisicaoTi | null;
   /** Ruído do agente ou tela do notebook: só vem com incluirOcultos=true. */
@@ -318,7 +332,7 @@ export interface ItemPatrimonioTi {
   patrimonio: string | null;
   responsavel: ResponsavelTi | null;
   responsavelHerdado: boolean;
-  sala: SalaResumoTi | null;
+  departamento?: DepartamentoResumoTi | null;
   estado: string | null;
   valor: number | null;
   dataCompra: string | null;
@@ -339,7 +353,8 @@ export interface PatrimonioTi extends FonteTi {
 
 export interface FiltroPatrimonioTi {
   tipo?: string;
-  sala?: string;
+  /** id, nome ou "sem". */
+  departamento?: string;
   responsavel?: string;
   semPatrimonio?: boolean;
 }
@@ -350,6 +365,8 @@ export interface FiltroPatrimonioTi {
 export interface PatrimonioRequest {
   patrimonio?: string | null;
   estadoId?: number | null;
+  /** 1.14: o colaborador responsável; null tira o responsável. Não junto com `responsavel`. */
+  colaboradorId?: number | null;
   responsavel?: string | null;
   responsavelDesde?: string | null;
   responsavelObservacao?: string | null;
@@ -375,4 +392,98 @@ export interface NovoPerifericoRequest extends PatrimonioRequest {
   modelo?: string | null;
   serie?: string | null;
   computadorId?: number | null;
+}
+
+// ---------- 1.14: colaboradores ----------
+
+export interface ItemColaboradorTi {
+  itemtype: ItemtypeTi;
+  /** Slug para /ti/itens/{tipo}/{id}. */
+  tipoItem: SlugItemTi;
+  id: number;
+  tipo: string | null;
+  /** Null com o GLPI fora (só tipo e id). */
+  nome: string | null;
+  patrimonio: string | null;
+  estado: string | null;
+  status: StatusEquipamento | null;
+  avisos: AlertaTi[] | null;
+  valor: number | null;
+  /** Periférico ligado a um PC do colaborador, sem responsável próprio. */
+  herdado: boolean;
+  computador: { id: number; nome: string } | null;
+}
+
+export interface TermoGeradoTi {
+  id: number;
+  escopo: 'COLABORADOR' | 'ITEM';
+  geradoEm: string;
+  geradoPor: string;
+  geradoPorNome: string | null;
+  itens: { itemtype: ItemtypeTi; id: number | null; tipo: string | null; nome: string | null; patrimonio: string | null; valor: number | null }[];
+}
+
+export interface ColaboradorTi {
+  id: number;
+  nome: string;
+  cargo?: string | null;
+  departamento?: { id: number | null; nome: string; cor: string | null } | null;
+  email?: string | null;
+  telefone?: string | null;
+  whatsapp?: string | null;
+  ramal?: string | null;
+  vinculo?: VinculoTi | null;
+  /** Sempre mascarado. */
+  documento?: string | null;
+  documentoTipo?: 'CPF' | 'CNPJ' | null;
+  inicio?: string | null;
+  ativo: boolean;
+  desligadoEm?: string | null;
+  observacao?: string | null;
+  criadoEm?: string;
+  alteradoEm?: string;
+  itens: ItemColaboradorTi[];
+  quantidadeItens: number;
+  valorTotal: number | null;
+  /** O pior status entre os itens. */
+  alertas: StatusEquipamento;
+  /** Só no GET /{id}, do mais novo para o mais antigo. */
+  termos?: TermoGeradoTi[];
+}
+
+export interface ListaColaboradoresTi {
+  fonteDisponivel: boolean;
+  /** Antes dos filtros de vínculo e de sem equipamento (para os contadores). porVinculo usa "SEM" para sem vínculo. */
+  totais: { pessoas: number; comEquipamento: number; semEquipamento: number; valor: number | null; porVinculo: Record<string, number> };
+  itens: ColaboradorTi[];
+}
+
+export interface FiltroColaboradoresTi {
+  busca?: string;
+  vinculo?: VinculoTi;
+  departamento?: string;
+  semEquipamento?: boolean;
+  incluirDesligados?: boolean;
+}
+
+/** POST e PUT (o PUT substitui o cadastro inteiro: ausente fica vazio). */
+export interface ColaboradorRequest {
+  nome: string;
+  cargo?: string | null;
+  departamentoId?: number | null;
+  email?: string | null;
+  telefone?: string | null;
+  whatsapp?: string | null;
+  ramal?: string | null;
+  vinculo?: VinculoTi | null;
+  /** CPF ou CNPJ só com os dígitos. Ausente no PUT apaga: mande o novo, ou omita só se não houver documento. */
+  documento?: string | null;
+  inicio?: string | null;
+  ativo?: boolean | null;
+  observacao?: string | null;
+}
+
+export interface DesligamentoTi {
+  colaborador: ColaboradorTi;
+  movimentos: { itemtype: ItemtypeTi; id: number; nome: string; destino: 'ESTOQUE' | 'COLABORADOR'; colaboradorId: number | null; colaboradorNome: string | null; estadoAnterior: string | null }[];
 }

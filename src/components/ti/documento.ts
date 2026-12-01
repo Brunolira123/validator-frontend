@@ -11,6 +11,14 @@ export const rotuloVinculo: Record<VinculoTi, string> = {
   OUTRO: 'Outro',
 };
 
+/** Cores do selo do vínculo. */
+export const tomVinculo: Record<VinculoTi, string> = {
+  CLT: 'bg-sky-50 text-sky-800 ring-sky-200',
+  PJ: 'bg-violet-50 text-violet-800 ring-violet-200',
+  ESTAGIO: 'bg-amber-50 text-amber-800 ring-amber-200',
+  OUTRO: 'bg-neutral-100 text-neutral-600 ring-neutral-200',
+};
+
 export const soDigitos = (s: string) => s.replace(/\D/g, '').slice(0, 14);
 
 /** Máscara pelo tamanho enquanto digita: até 11 dígitos é CPF (000.000.000-00), de 12 a 14 é CNPJ (00.000.000/0000-00). */

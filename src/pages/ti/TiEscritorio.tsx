@@ -11,10 +11,9 @@ import {
   IDADE_TROCA,
   useEquipamentosTi,
   useLarguraMinima,
-  useMapaTi,
   useMudarParams,
   useResumoTi,
-  useSalasTi,
+  useDepartamentosTi,
 } from '../../components/ti/comum';
 import type { EquipamentoTi, ResumoTi, TipoAlertaTi } from '../../types/ti';
 
@@ -36,14 +35,13 @@ const filtros: Record<ChaveFiltro, FiltroResumo> = {
   idade: { chave: 'idade', rotulo: `com mais de ${IDADE_TROCA} anos`, teste: (e) => (e.idadeAnos ?? 0) >= IDADE_TROCA },
 };
 
-/** TI Interna → Escritório: o resumo do parque no topo e a planta com as salas e as mesas. */
+/** TI Interna → Escritório: o resumo do parque no topo e a planta com os departamentos e os PCs de cada um. */
 export default function TiEscritorio() {
   const [params] = useSearchParams();
   const mudarParams = useMudarParams();
   const lista = useEquipamentosTi();
   const resumo = useResumoTi();
-  const mapa = useMapaTi();
-  const salas = useSalasTi();
+  const departamentos = useDepartamentosTi();
   // Monta só o que aparece: o mapa a partir de 768px, a lista no celular
   const comMapa = useLarguraMinima(768);
   const [abertoId, setAbertoId] = useState<number | null>(null);
@@ -60,9 +58,9 @@ export default function TiEscritorio() {
   const alternar = (c: ChaveFiltro) =>
     mudarParams({ filtro: new URLSearchParams(window.location.search).get('filtro') === c ? null : c });
 
-  const erro = lista.error ?? mapa.error ?? salas.error;
-  const carregando = lista.isLoading || mapa.isLoading || salas.isLoading;
-  const pronto = lista.data && mapa.data && salas.data;
+  const erro = lista.error ?? departamentos.error;
+  const carregando = lista.isLoading || departamentos.isLoading;
+  const pronto = lista.data && departamentos.data;
   const abrir = (e: EquipamentoTi) => setAbertoId(e.id);
 
   return (
@@ -115,8 +113,7 @@ export default function TiEscritorio() {
             comMapa ? (
                 <MapaEscritorio
                   equipamentos={equipamentos}
-                  mesas={mapa.data}
-                  salas={salas.data}
+                  departamentos={departamentos.data}
                   destaque={destaque}
                   selecionado={aberto?.id ?? null}
                   onAbrir={abrir}
