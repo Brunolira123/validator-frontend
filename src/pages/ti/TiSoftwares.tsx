@@ -243,7 +243,7 @@ function BlocoPrograma({
             type="button"
             onClick={onFechar}
             aria-label="Fechar o programa"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-50 hover:text-neutral-600"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-50 hover:text-neutral-600 md:h-9 md:w-9"
           >
             <X size={16} />
           </button>
@@ -264,7 +264,7 @@ function BlocoPrograma({
               type="button"
               role="row"
               onClick={() => onAbrir(o)}
-              className="grid w-full grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 border-t border-neutral-100 px-4 py-2 text-left text-sm hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vr-500"
+              className="grid min-h-11 w-full grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 border-t border-neutral-100 px-4 py-2 text-left md:min-h-0 text-sm hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vr-500"
             >
               <span role="cell" className="min-w-0 truncate font-medium text-neutral-900" title={o.software}>
                 {o.equipamento}
@@ -307,7 +307,7 @@ function LinhaPrograma({
         type="button"
         onClick={() => onEscolher(p.nome)}
         aria-pressed={selecionado}
-        className={`flex w-full min-h-10 items-baseline justify-between gap-3 rounded-md px-2 py-1 text-left text-sm hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500 ${
+        className={`flex w-full min-h-11 items-baseline justify-between gap-3 rounded-md px-2 py-1 md:min-h-10 text-left text-sm hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500 ${
           selecionado ? 'bg-vr-50' : ''
         }`}
       >
@@ -351,7 +351,7 @@ function CardGrupo({
         ))}
       </ul>
       {resto > 0 && (
-        <button type="button" onClick={() => setTodos((t) => !t)} className="mt-1 min-h-10 px-2 text-sm font-medium text-vr-700 hover:underline">
+        <button type="button" onClick={() => setTodos((t) => !t)} className="mt-1 min-h-11 px-2 text-sm font-medium text-vr-700 hover:underline md:min-h-10">
           {todos ? 'mostrar menos' : `+ ${resto}`}
         </button>
       )}
@@ -396,7 +396,7 @@ function CardOutros({
             ))}
           </ul>
           {g.programas.length > limite && (
-            <button type="button" onClick={() => setLimite((l) => l + PAGINA_OUTROS)} className="mt-1 min-h-10 px-2 text-sm font-medium text-vr-700 hover:underline">
+            <button type="button" onClick={() => setLimite((l) => l + PAGINA_OUTROS)} className="mt-1 min-h-11 px-2 text-sm font-medium text-vr-700 hover:underline md:min-h-10">
               mostrar mais {Math.min(PAGINA_OUTROS, g.programas.length - limite)} de {g.programas.length - limite}
             </button>
           )}

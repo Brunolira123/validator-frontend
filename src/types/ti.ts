@@ -1,4 +1,4 @@
-// ===== TI Interna (inventário dos PCs da empresa, lido do GLPI; contrato do backend 1.11.0) =====
+// ===== TI Interna (inventário dos PCs da empresa, lido do GLPI; contrato do backend 1.13.1) =====
 // LocalDateTime vem no fuso de São Paulo sem offset ("2026-11-27T14:09:23"); LocalDate como "aaaa-mm-dd";
 // atualizadoEm é Instant (com Z). Valores em número (BigDecimal no backend).
 
@@ -18,11 +18,18 @@ export interface FonteTi {
   atualizadoEm: string | null;
 }
 
-/** Cadastrado no portal (texto livre; o GLPI não guarda). */
+/** Vínculo do responsável com a empresa (1.13.1); o termo exige. */
+export type VinculoTi = 'CLT' | 'PJ' | 'ESTAGIO' | 'OUTRO';
+
+/** Cadastrado no portal (o GLPI não guarda). */
 export interface ResponsavelTi {
   nome: string;
   desde: string | null;
   observacao: string | null;
+  /** Sempre mascarado: ***.456.789-** ou **.345.678/0001-**; o completo só vai para o termo. */
+  documento?: string | null;
+  documentoTipo?: 'CPF' | 'CNPJ' | null;
+  vinculo?: VinculoTi | null;
 }
 
 export interface SalaResumoTi {
@@ -35,6 +42,8 @@ export interface EquipamentoTi {
   id: number;
   nome: string;
   tipo: string | null;
+  /** O tipo do GLPI quando foi trocado por "Notebook" (tipo da dock: Docking Station...); senão null. */
+  tipoOriginal?: string | null;
   fabricante: string | null;
   modelo: string | null;
   serie: string | null;
@@ -305,6 +314,7 @@ export interface ItemPatrimonioTi {
   nome: string;
   /** Notebook, Desktop, Mouse, Monitor, Impressora... */
   tipo: string | null;
+  tipoOriginal?: string | null;
   patrimonio: string | null;
   responsavel: ResponsavelTi | null;
   responsavelHerdado: boolean;
@@ -343,6 +353,9 @@ export interface PatrimonioRequest {
   responsavel?: string | null;
   responsavelDesde?: string | null;
   responsavelObservacao?: string | null;
+  /** CPF ou CNPJ válido (só dígitos ou com pontuação); null apaga. */
+  responsavelDocumento?: string | null;
+  responsavelVinculo?: VinculoTi | null;
   aquisicao?: {
     dataCompra?: string | null;
     fornecedor?: string | null;

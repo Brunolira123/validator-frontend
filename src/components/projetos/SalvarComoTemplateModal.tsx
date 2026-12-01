@@ -97,7 +97,7 @@ export function SalvarComoTemplateModal({
 
         {salvar.error && <ErrorAlert>{mensagemErro(salvar.error, 'Não foi possível salvar o template.')}</ErrorAlert>}
 
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+        <div className="acoes-modal flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
           <Button type="button" variant="secondary" onClick={onClose} disabled={salvar.isPending}>
             Cancelar
           </Button>

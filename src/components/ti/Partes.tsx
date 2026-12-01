@@ -4,8 +4,9 @@ import { mensagemErro } from '../../api/erro';
 import { formatarDataHora } from '../../labels';
 import { Card } from '../Card';
 import { ErrorAlert } from '../ErrorAlert';
-import type { ItemtypeTi, StatusEquipamento } from '../../types/ti';
+import type { ItemtypeTi, ResponsavelTi, StatusEquipamento } from '../../types/ti';
 import { bolinhaStatus, corUso, eh503, formatarColeta, iconeBem, iconeGrupo, relativo, rotuloStatus } from './comum';
+import { documentoTexto, rotuloVinculo } from './documento';
 
 /** Faixa de quando o backend respondeu com o último cache porque o GLPI falhou. */
 export function FaixaGlpiFora({ fonteDisponivel, atualizadoEm }: { fonteDisponivel?: boolean; atualizadoEm?: string | null }) {
@@ -83,4 +84,34 @@ export function IconeGrupo({ grupo, ...props }: { grupo: string } & LucideProps)
 /** Ícone do bem pelo tipo (Mouse, Notebook, Monitor...). */
 export function IconeBem({ tipo, itemtype, ...props }: { tipo: string | null | undefined; itemtype: ItemtypeTi } & LucideProps) {
   return createElement(iconeBem(tipo, itemtype), { 'aria-hidden': true, ...props });
+}
+
+/** Selo do vínculo (CLT, PJ, Estágio, Outro) ao lado do nome; o documento mascarado fica no tooltip. */
+export function SeloVinculo({ responsavel }: { responsavel: ResponsavelTi | null | undefined }) {
+  const v = responsavel?.vinculo;
+  if (!v) return null;
+  const doc = documentoTexto(responsavel);
+  return (
+    <span
+      title={doc ?? `Vínculo: ${rotuloVinculo[v]}`}
+      className="inline-flex shrink-0 items-center rounded bg-neutral-100 px-1.5 text-[11px] font-semibold leading-[1.125rem] text-neutral-600 ring-1 ring-inset ring-neutral-200"
+    >
+      {rotuloVinculo[v]}
+      {doc && <span className="sr-only">, {doc}</span>}
+    </span>
+  );
+}
+
+/** Nome do responsável com o selo do vínculo; o nome longo é cortado, com o nome e o documento no tooltip. */
+export function NomeResponsavel({ responsavel, className = '' }: { responsavel: ResponsavelTi | null | undefined; className?: string }) {
+  if (!responsavel?.nome) return null;
+  const doc = documentoTexto(responsavel);
+  return (
+    <span className={`inline-flex min-w-0 max-w-full items-center gap-1.5 ${className}`}>
+      <span className="min-w-0 truncate" title={doc ? `${responsavel.nome} · ${doc}` : responsavel.nome}>
+        {responsavel.nome}
+      </span>
+      <SeloVinculo responsavel={responsavel} />
+    </span>
+  );
 }

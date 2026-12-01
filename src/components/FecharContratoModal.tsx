@@ -189,7 +189,7 @@ export function FecharContratoModal({ prospectId, nome, onClose }: Props) {
 
         {erro && <ErrorAlert>{erro}</ErrorAlert>}
 
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-4 border-t border-neutral-200">
+        <div className="acoes-modal flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-4 border-t border-neutral-200">
           <Button type="button" variant="secondary" onClick={onClose} disabled={fecharMutation.isPending}>
             Cancelar
           </Button>

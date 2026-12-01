@@ -9,7 +9,7 @@ import { Modal } from '../Modal';
 import type { NovoPerifericoRequest } from '../../types/ti';
 import { chavesTi, invalidarBens, normalizar, retryTi, useEquipamentosTi } from './comum';
 import { BlocoAquisicao, BlocoResponsavel, Campo, ComboboxCriavel, RodapeForm } from './EditarPatrimonio';
-import { campo, diferencas, formVazio, mensagemGlpi, type FormPatrimonio, type MudaForm } from './patrimonioForm';
+import { campo, diferencas, formVazio, mensagemGlpi, mensagemLeituraGlpi, responsavelInvalido, type FormPatrimonio, type MudaForm } from './patrimonioForm';
 
 /** Sugestões que aparecem mesmo antes de existirem no GLPI (o backend cria o tipo ao salvar). */
 const TIPOS_SUGERIDOS = ['Monitor', 'Teclado', 'Mouse', 'Headset', 'Nobreak', 'Dock', 'Webcam', 'Cadeira', 'Celular'];
@@ -81,7 +81,7 @@ export function NovoPeriferico({ computador, onClose }: { computador?: RefComput
         onSubmit={(e) => {
           e.preventDefault();
           setTentou(true);
-          if (!faltaTipo && !faltaNome) criar.mutate();
+          if (!faltaTipo && !faltaNome && !responsavelInvalido(formVazio, form)) criar.mutate();
         }}
         className="flex min-h-full flex-col"
       >
@@ -89,7 +89,18 @@ export function NovoPeriferico({ computador, onClose }: { computador?: RefComput
           <fieldset className="space-y-4">
             <legend className="mb-2 text-sm font-semibold text-neutral-900">Item</legend>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Campo rotulo="Tipo *" id={`${ids}-tipo`} dica={tentou && faltaTipo ? 'Escolha ou digite o tipo' : 'Da lista do GLPI; um tipo novo é criado ao salvar'}>
+              <Campo
+                rotulo="Tipo *"
+                id={`${ids}-tipo`}
+                erro={(tentou && faltaTipo) || !!tipos.error}
+                dica={
+                  tentou && faltaTipo
+                    ? 'Escolha ou digite o tipo'
+                    : tipos.error
+                      ? mensagemLeituraGlpi(tipos.error, 'Erro ao carregar os tipos')
+                      : 'Da lista do GLPI; um tipo novo é criado ao salvar'
+                }
+              >
                 <ComboboxCriavel
                   id={`${ids}-tipo`}
                   valor={cad.tipo}
@@ -102,7 +113,7 @@ export function NovoPeriferico({ computador, onClose }: { computador?: RefComput
                   maxLength={80}
                 />
               </Campo>
-              <Campo rotulo="Nome *" id={`${ids}-nome`} dica={tentou && faltaNome ? 'Informe o nome' : undefined}>
+              <Campo rotulo="Nome *" id={`${ids}-nome`} dica={tentou && faltaNome ? 'Informe o nome' : undefined} erro={tentou && faltaNome}>
                 <input
                   id={`${ids}-nome`}
                   value={cad.nome}
@@ -131,7 +142,7 @@ export function NovoPeriferico({ computador, onClose }: { computador?: RefComput
             </Campo>
           </fieldset>
 
-          <BlocoResponsavel form={form} muda={muda} dica={pc ? 'Vazio: vale o responsável do PC' : undefined} />
+          <BlocoResponsavel form={form} muda={muda} antes={formVazio} tentou={tentou} dica={pc ? 'Vazio: vale o responsável do PC' : undefined} />
           <BlocoAquisicao form={form} muda={muda} />
 
           {criar.error && <ErrorAlert>{mensagemGlpi(criar.error, 'Erro ao cadastrar o periférico')}</ErrorAlert>}

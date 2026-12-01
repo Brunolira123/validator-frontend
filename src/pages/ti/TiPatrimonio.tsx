@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
-import { Download, Package, Plus, Printer, Search } from 'lucide-react';
+import { Download, Package, Plus, Printer, Search, SlidersHorizontal, X } from 'lucide-react';
 import { tiApi } from '../../api/ti';
 import { mensagemErroBlob } from '../../api/projetos';
 import { formatarData } from '../../labels';
@@ -12,7 +12,7 @@ import { ErrorAlert } from '../../components/ErrorAlert';
 import { FichaEquipamento } from '../../components/ti/FichaEquipamento';
 import { NovoPeriferico } from '../../components/ti/NovoPeriferico';
 import { EditarItem } from '../../components/ti/Perifericos';
-import { Carregando, ErroTi, FaixaGlpiFora, IconeBem } from '../../components/ti/Partes';
+import { Carregando, ErroTi, FaixaGlpiFora, IconeBem, NomeResponsavel } from '../../components/ti/Partes';
 import {
   baixarArquivo,
   equipamentoMinimo,
@@ -23,6 +23,7 @@ import {
   rotuloSlug,
   slugDe,
   useEquipamentosTi,
+  useLarguraMinima,
   useMudarParams,
   usePatrimonioTi,
   useSalasTi,
@@ -144,8 +145,8 @@ export default function TiPatrimonio() {
   });
 
   return (
-    <div className="min-w-0">
-      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div className={`min-w-0 ${selecionadosEmOrdem.length > 0 ? 'pb-20 md:pb-0' : ''}`}>
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold text-neutral-900">Patrimônio</h1>
           <p className="mt-1 text-sm text-neutral-500">Computadores, monitores, periféricos e impressoras do GLPI, sem os baixados</p>
@@ -191,78 +192,18 @@ export default function TiPatrimonio() {
             onSem={() => mudar('sem', semPatrimonio ? null : '1')}
           />
 
-          <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center">
-            <select
-              value={tipo ?? ''}
-              onChange={(e) => mudar('tipo', e.target.value || null)}
-              aria-label="Filtrar por tipo"
-              className="min-h-11 rounded-lg border border-neutral-300 bg-white px-3 text-sm md:min-h-9 lg:w-48 focus:outline-none focus:ring-2 focus:ring-vr-500"
-            >
-              <option value="">Todos os tipos</option>
-              <optgroup label="Categoria">
-                {SLUGS.map((s) => (
-                  <option key={s} value={s}>
-                    {rotuloSlug[s].varios[0].toUpperCase() + rotuloSlug[s].varios.slice(1)}
-                  </option>
-                ))}
-              </optgroup>
-              {tiposDoBem.length > 0 && (
-                <optgroup label="Tipo do bem">
-                  {tiposDoBem.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-            <select
-              value={sala ?? ''}
-              onChange={(e) => mudar('sala', e.target.value || null)}
-              aria-label="Filtrar por sala"
-              className="min-h-11 rounded-lg border border-neutral-300 bg-white px-3 text-sm md:min-h-9 lg:w-48 focus:outline-none focus:ring-2 focus:ring-vr-500"
-            >
-              <option value="">Todas as salas</option>
-              {(salas.data ?? [])
-                .slice()
-                .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
-                .map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.nome}
-                  </option>
-                ))}
-            </select>
-            <div className="relative lg:w-60">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" aria-hidden="true" />
-              <input
-                type="search"
-                value={responsavel}
-                onChange={(e) => mudar('resp', e.target.value || null)}
-                placeholder="Responsável"
-                aria-label="Filtrar por responsável"
-                className="w-full min-h-11 rounded-lg border border-neutral-300 bg-white pl-9 pr-3 text-sm md:min-h-9 focus:outline-none focus:ring-2 focus:ring-vr-500"
-              />
-            </div>
-            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-neutral-700 md:min-h-9">
-              <input
-                type="checkbox"
-                checked={semPatrimonio}
-                onChange={(e) => mudar('sem', e.target.checked ? '1' : null)}
-                className="h-4 w-4 rounded border-neutral-300 text-vr-600 focus:ring-vr-500"
-              />
-              Só sem patrimônio
-            </label>
-            {filtrando && (
-              <button
-                type="button"
-                // O item aberto (?item=) fica: só os filtros saem
-                onClick={() => mudarParams({ tipo: null, sala: null, resp: null, sem: null })}
-                className="min-h-11 text-left text-sm font-medium text-vr-700 hover:underline md:min-h-9 lg:ml-auto"
-              >
-                Limpar filtros
-              </button>
-            )}
-          </div>
+          <Filtros
+            tipo={tipo}
+            sala={sala}
+            responsavel={responsavel}
+            semPatrimonio={semPatrimonio}
+            tiposDoBem={tiposDoBem}
+            salas={salas.data ?? []}
+            ativos={[tipo, sala, termo, semPatrimonio].filter(Boolean).length}
+            onMudar={mudar}
+            // O item aberto (?item=) fica: só os filtros saem
+            onLimpar={() => mudarParams({ tipo: null, sala: null, resp: null, sem: null })}
+          />
 
           {linhas.length === 0 ? (
             <Card>
@@ -285,6 +226,12 @@ export default function TiPatrimonio() {
               />
               <Tabela linhas={linhas} onAbrir={abrir} selecionados={selecionados} onSelecionar={alternar} />
               <Cartoes linhas={linhas} onAbrir={abrir} selecionados={selecionados} onSelecionar={alternar} />
+              <AcaoSelecaoMobile
+                marcados={selecionadosEmOrdem.length}
+                imprimindo={etiquetas.isPending}
+                onLimpar={() => setSelecionados(new Set())}
+                onImprimir={() => etiquetas.mutate()}
+              />
               <p className="mt-3 text-sm text-neutral-500">
                 {linhas.length} {linhas.length === 1 ? 'bem' : 'bens'}
                 {filtrando && ` de ${todos.length}`} · {formatarMoeda(valorFiltrado)}
@@ -303,6 +250,7 @@ export default function TiPatrimonio() {
   );
 }
 
+/** Uma faixa só: total, valor e sem patrimônio em destaque; a contagem por tipo em chips que filtram. */
 function Totais({
   data,
   semPatrimonio,
@@ -320,29 +268,34 @@ function Totais({
 }) {
   const t = data.totais;
   return (
-    <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
-      <div className="rounded-xl border border-neutral-200 bg-white p-3 sm:p-4">
-        <span className="block text-2xl font-bold tabular-nums text-neutral-900 sm:text-3xl">{t.quantidade}</span>
-        <span className="block text-sm text-neutral-700">{t.quantidade === 1 ? 'bem' : 'bens'} no total</span>
-      </div>
-      <div className="rounded-xl border border-neutral-200 bg-white p-3 sm:p-4" title={t.valor != null ? formatarMoeda(t.valor) : undefined}>
-        <span className="block truncate text-xl font-bold tabular-nums text-neutral-900 sm:text-2xl">{t.valor != null ? formatarMoedaCurta(t.valor) : '—'}</span>
-        <span className="block text-sm text-neutral-700">valor total</span>
-        <span className="block text-xs text-neutral-500">dos bens com valor no GLPI</span>
-      </div>
+    <section
+      aria-label="Totais"
+      className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-3 rounded-xl border border-neutral-200 bg-white px-4 py-3 shadow-card sm:justify-start sm:gap-x-5"
+    >
+      {/* No celular: os três números lado a lado, rótulo embaixo; a partir de sm, tudo numa linha */}
+      <p className="flex min-w-0 flex-col whitespace-nowrap sm:flex-row sm:items-baseline sm:gap-1.5">
+        <span className="text-lg font-bold tabular-nums sm:text-xl text-neutral-900">{t.quantidade}</span>
+        <span className="text-sm text-neutral-600">{t.quantidade === 1 ? 'bem' : 'bens'}</span>
+      </p>
+      <span aria-hidden="true" className="hidden h-6 w-px bg-neutral-200 sm:block" />
+      <p className="flex min-w-0 flex-col whitespace-nowrap sm:flex-row sm:items-baseline sm:gap-1.5" title={t.valor != null ? `${formatarMoeda(t.valor)}, dos bens com valor no GLPI` : undefined}>
+        <span className="text-lg font-bold tabular-nums sm:text-xl text-neutral-900">{t.valor != null ? formatarMoedaCurta(t.valor) : '—'}</span>
+        <span className="text-sm text-neutral-600">valor total</span>
+      </p>
+      <span aria-hidden="true" className="hidden h-6 w-px bg-neutral-200 sm:block" />
       <button
         type="button"
         aria-pressed={semAtivo}
         disabled={semPatrimonio === 0 && !semAtivo}
         onClick={onSem}
-        className={`col-span-2 rounded-xl border p-3 text-left transition-shadow sm:col-span-1 sm:p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500 disabled:cursor-default ${
-          semPatrimonio > 0 ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-neutral-200 bg-white text-neutral-500'
-        } ${semAtivo ? 'border-amber-600 ring-2 ring-amber-600' : 'enabled:hover:shadow-card-hover'}`}
+        className={`-mx-2 flex min-h-11 min-w-0 flex-col items-start justify-center whitespace-nowrap rounded-lg px-2 text-left sm:flex-row sm:items-baseline sm:gap-1.5 md:min-h-9 md:items-center focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500 disabled:cursor-default ${
+          semPatrimonio > 0 ? 'text-amber-800 enabled:hover:bg-amber-50' : 'text-neutral-500'
+        } ${semAtivo ? 'bg-amber-50 ring-2 ring-amber-600' : ''}`}
       >
-        <span className="block text-2xl font-bold tabular-nums sm:text-3xl">{semPatrimonio}</span>
-        <span className="block text-sm">sem patrimônio</span>
+        <span className="text-lg font-bold tabular-nums sm:text-xl">{semPatrimonio}</span>
+        <span className="text-sm">sem patrimônio</span>
       </button>
-      <div role="group" aria-label="Por tipo" className="col-span-2 grid grid-cols-2 gap-2 sm:col-span-3 sm:grid-cols-4 sm:gap-3">
+      <div role="group" aria-label="Filtrar por categoria" className="flex w-full flex-wrap gap-1.5 lg:ml-auto lg:w-auto lg:justify-end">
         {SLUGS.map((s) => {
           const total = t.porTipo[s];
           const n = total?.quantidade ?? 0;
@@ -354,24 +307,148 @@ function Totais({
               aria-pressed={ativo}
               disabled={n === 0 && !ativo}
               onClick={() => onTipo(s)}
-              title={total?.valor != null ? formatarMoeda(total.valor) : undefined}
-              className={`flex min-w-0 items-center gap-3 rounded-xl border bg-white px-3 py-2.5 text-left transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500 disabled:cursor-default disabled:opacity-60 ${
-                ativo ? 'border-neutral-800 ring-2 ring-neutral-800' : 'border-neutral-200 enabled:hover:shadow-card-hover'
+              title={total?.valor ? `${formatarMoeda(total.valor)} em ${rotuloSlug[s].varios}` : 'sem valor no GLPI'}
+              className={`inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm transition-colors md:min-h-8 md:px-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500 disabled:cursor-default disabled:opacity-50 ${
+                ativo ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-200 bg-neutral-50 text-neutral-700 enabled:hover:border-neutral-300 enabled:hover:bg-white'
               }`}
             >
-              <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-600 sm:flex">
-                <IconeBem tipo={null} itemtype={ITEMTYPE[s]} size={18} />
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate text-sm text-neutral-700">
-                  <span className="text-lg font-bold tabular-nums text-neutral-900">{n}</span> {n === 1 ? rotuloSlug[s].um : rotuloSlug[s].varios}
-                </span>
-                <span className="block truncate text-xs text-neutral-500">{total?.valor ? formatarMoedaCurta(total.valor) : 'sem valor'}</span>
-              </span>
+              <IconeBem tipo={null} itemtype={ITEMTYPE[s]} size={14} className={ativo ? 'text-white/80' : 'text-neutral-500'} />
+              <span className="font-semibold tabular-nums">{n}</span>
+              {n === 1 ? rotuloSlug[s].um : rotuloSlug[s].varios}
             </button>
           );
         })}
       </div>
+    </section>
+  );
+}
+
+const campoFiltro =
+  'min-h-11 w-full rounded-lg border border-neutral-300 bg-white px-3 text-sm md:min-h-9 focus:outline-none focus:ring-2 focus:ring-vr-500';
+
+/**
+ * Filtros numa linha só a partir de lg; abaixo, um botão "Filtros" abre o painel com os mesmos campos.
+ * Tudo fica na URL (useMudarParams).
+ */
+function Filtros({
+  tipo,
+  sala,
+  responsavel,
+  semPatrimonio,
+  tiposDoBem,
+  salas,
+  ativos,
+  onMudar,
+  onLimpar,
+}: {
+  tipo: string | null;
+  sala: string | null;
+  responsavel: string;
+  semPatrimonio: boolean;
+  tiposDoBem: string[];
+  salas: { id: number; nome: string }[];
+  ativos: number;
+  onMudar: (chave: string, valor: string | null) => void;
+  onLimpar: () => void;
+}) {
+  const largo = useLarguraMinima(1024);
+  const [aberto, setAberto] = useState(false);
+  const painelId = useId();
+
+  const campos = (
+    <>
+      <select value={tipo ?? ''} onChange={(e) => onMudar('tipo', e.target.value || null)} aria-label="Filtrar por tipo" className={`${campoFiltro} lg:w-44`}>
+        <option value="">Todos os tipos</option>
+        <optgroup label="Categoria">
+          {SLUGS.map((s) => (
+            <option key={s} value={s}>
+              {rotuloSlug[s].varios[0].toUpperCase() + rotuloSlug[s].varios.slice(1)}
+            </option>
+          ))}
+        </optgroup>
+        {tiposDoBem.length > 0 && (
+          <optgroup label="Tipo do bem">
+            {tiposDoBem.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </optgroup>
+        )}
+      </select>
+      <select value={sala ?? ''} onChange={(e) => onMudar('sala', e.target.value || null)} aria-label="Filtrar por sala" className={`${campoFiltro} lg:w-40`}>
+        <option value="">Todas as salas</option>
+        {salas
+          .slice()
+          .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+          .map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.nome}
+            </option>
+          ))}
+      </select>
+      <div className="relative min-w-0 lg:w-56 lg:shrink">
+        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" aria-hidden="true" />
+        <input
+          type="search"
+          value={responsavel}
+          onChange={(e) => onMudar('resp', e.target.value || null)}
+          placeholder="Responsável"
+          aria-label="Filtrar por responsável"
+          className={`${campoFiltro} pl-9`}
+        />
+      </div>
+      <label className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap text-sm text-neutral-700 md:min-h-9">
+        <input
+          type="checkbox"
+          checked={semPatrimonio}
+          onChange={(e) => onMudar('sem', e.target.checked ? '1' : null)}
+          className="h-4 w-4 rounded border-neutral-300 text-vr-600 focus:ring-vr-500"
+        />
+        Só sem patrimônio
+      </label>
+    </>
+  );
+  const limpar = ativos > 0 && (
+    <button type="button" onClick={onLimpar} className="min-h-11 shrink-0 whitespace-nowrap text-sm font-medium text-vr-700 hover:underline md:min-h-9">
+      Limpar filtros
+    </button>
+  );
+
+  if (largo) {
+    return (
+      <div className="mb-3 flex flex-nowrap items-center gap-2">
+        {campos}
+        <span className="ml-auto" />
+        {limpar}
+      </div>
+    );
+  }
+  return (
+    <div className="mb-3">
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => setAberto((a) => !a)}
+          aria-expanded={aberto}
+          aria-controls={painelId}
+          className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm font-semibold md:min-h-9 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500 ${
+            aberto ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50'
+          }`}
+        >
+          <SlidersHorizontal size={16} aria-hidden="true" />
+          Filtros
+          {ativos > 0 && (
+            <span className={`rounded-full px-1.5 text-xs tabular-nums ${aberto ? 'bg-white text-neutral-900' : 'bg-vr-600 text-white'}`}>{ativos}</span>
+          )}
+        </button>
+        {limpar}
+      </div>
+      {aberto && (
+        <div id={painelId} className="mt-2 grid gap-2 rounded-xl border border-neutral-200 bg-white p-3 shadow-card sm:grid-cols-2">
+          {campos}
+        </div>
+      )}
     </div>
   );
 }
@@ -380,11 +457,11 @@ function Responsavel({ i }: { i: ItemPatrimonioTi }) {
   if (!i.responsavel?.nome) return <span className="text-neutral-400">—</span>;
   if (i.responsavelHerdado)
     return (
-      <span className="text-neutral-500" title="Sem responsável próprio: o do computador ligado">
+      <span className="block truncate text-neutral-500" title={`${i.responsavel.nome}: sem responsável próprio, vale o do computador ligado`}>
         {i.responsavel.nome} <span className="text-xs">(do PC)</span>
       </span>
     );
-  return <span className="text-neutral-800">{i.responsavel.nome}</span>;
+  return <NomeResponsavel responsavel={i.responsavel} className="text-neutral-800" />;
 }
 
 function Sala({ i }: { i: ItemPatrimonioTi }) {
@@ -437,7 +514,8 @@ function BarraSelecao({
 }) {
   return (
     <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-      <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-neutral-700 md:min-h-9 lg:pl-4">
+      {/* No mobile a contagem e o botão ficam na barra fixa do rodapé (AcaoSelecaoMobile) */}
+      <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-neutral-700 md:min-h-9 md:pl-4">
         <input
           type="checkbox"
           checked={todos}
@@ -451,7 +529,7 @@ function BarraSelecao({
         Selecionar todos (filtrados)
       </label>
       {marcados > 0 && (
-        <span className="text-sm text-neutral-500">
+        <span className="hidden text-sm text-neutral-500 md:inline">
           {marcados} {marcados === 1 ? 'selecionado' : 'selecionados'}
           {foraDoFiltro > 0 && ` (${foraDoFiltro} fora do filtro)`} ·{' '}
           <button type="button" onClick={onLimpar} className="font-medium text-vr-700 hover:underline">
@@ -459,7 +537,7 @@ function BarraSelecao({
           </button>
         </span>
       )}
-      <Button type="button" size="sm" className="ml-auto" disabled={marcados === 0} loading={imprimindo} onClick={onImprimir}>
+      <Button type="button" size="sm" className="ml-auto hidden md:inline-flex" disabled={marcados === 0} loading={imprimindo} onClick={onImprimir}>
         <Printer size={16} aria-hidden="true" />
         Imprimir etiquetas ({marcados})
       </Button>
@@ -468,37 +546,59 @@ function BarraSelecao({
 }
 
 const cel = 'px-2 py-2.5 align-middle first:pl-4 last:pr-4';
+// Cabeçalho preso no topo da página ao rolar; a linha de baixo é sombra (borda some no th sticky)
+const th = `${cel} sticky top-0 z-10 whitespace-nowrap bg-neutral-50 shadow-[inset_0_-1px_0_theme(colors.neutral.200)]`;
 
-/** Tabela a partir de lg; a rolagem horizontal, se precisar, fica dentro do card. */
+/** O que as colunas escondidas diriam, para o tooltip da linha. */
+function detalhesOcultos(i: ItemPatrimonioTi, comSalaEstado: boolean, comCompra: boolean) {
+  const partes: string[] = [];
+  if (!comSalaEstado) {
+    if (i.sala) partes.push(`Sala ${i.sala.nome}`);
+    if (i.estado) partes.push(i.estado);
+  }
+  if (!comCompra) {
+    if (i.dataCompra) partes.push(`Compra ${formatarData(i.dataCompra)}`);
+    if (i.notaFiscal) partes.push(`NF ${i.notaFiscal}`);
+    if (i.garantiaAte) partes.push(`Garantia até ${formatarData(i.garantiaAte)}${i.garantiaAte < hoje() ? ' (vencida)' : ''}`);
+  }
+  return partes.join(' · ') || undefined;
+}
+
+/**
+ * Tabela a partir de md, sem rolagem lateral: as colunas entram por prioridade. Sala e estado a partir de 1024px;
+ * compra/NF e garantia a partir de 1440px. O que fica de fora aparece no tooltip da linha.
+ */
 function Tabela({ linhas, onAbrir, selecionados, onSelecionar }: { linhas: ItemPatrimonioTi[]; onAbrir: (i: ItemPatrimonioTi) => void } & PropsSelecao) {
+  const comSalaEstado = useLarguraMinima(1024);
+  const comCompra = useLarguraMinima(1440);
   return (
-    <div className="hidden overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-card lg:block">
-      {/* O bem (ícone, nome e tipo) fica com o que sobra; compra e NF dividem a coluna para caber em 1280px */}
-      <table className="w-full min-w-[880px] table-fixed text-sm">
+    // overflow-clip (e não auto): o card arredondado corta, mas não vira área de rolagem, e o th sticky segue a página
+    <div className="hidden overflow-clip rounded-xl border border-neutral-200 bg-white shadow-card md:block">
+      <table className="w-full table-fixed text-sm">
         <colgroup>
           <col className="w-11" />
           <col />
-          <col className="w-[5.75rem]" />
-          <col className="w-[8.5rem]" />
-          <col className="w-[6rem]" />
-          <col className="w-[5rem]" />
-          <col className="w-[6.25rem]" />
-          <col className="w-[5.75rem]" />
-          <col className="w-[6.75rem]" />
+          <col className="w-[6.5rem]" />
+          <col className={comSalaEstado ? 'w-[11rem]' : 'w-[38%]'} />
+          {comSalaEstado && <col className="w-[7.5rem]" />}
+          {comSalaEstado && <col className="w-[6.5rem]" />}
+          <col className="w-[7.5rem]" />
+          {comCompra && <col className="w-[7.5rem]" />}
+          {comCompra && <col className="w-[7rem]" />}
         </colgroup>
-        <thead className="border-b border-neutral-200 bg-neutral-50 text-left text-xs font-semibold uppercase tracking-wide text-neutral-500">
+        <thead className="text-left text-xs font-semibold uppercase tracking-wide text-neutral-500">
           <tr>
-            <th className="pl-4">
+            <th className={`${th} pl-4`}>
               <span className="sr-only">Selecionar</span>
             </th>
-            <th className={cel}>Bem</th>
-            <th className={cel}>Patrimônio</th>
-            <th className={cel}>Responsável</th>
-            <th className={cel}>Sala</th>
-            <th className={cel}>Estado</th>
-            <th className={`${cel} text-right`}>Valor</th>
-            <th className={cel}>Compra · NF</th>
-            <th className={cel}>Garantia</th>
+            <th className={th}>Bem</th>
+            <th className={th}>Patrimônio</th>
+            <th className={th}>Responsável</th>
+            {comSalaEstado && <th className={th}>Sala</th>}
+            {comSalaEstado && <th className={th}>Estado</th>}
+            <th className={`${th} text-right`}>Valor</th>
+            {comCompra && <th className={th}>Compra · NF</th>}
+            {comCompra && <th className={th}>Garantia</th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-neutral-100">
@@ -508,6 +608,7 @@ function Tabela({ linhas, onAbrir, selecionados, onSelecionar }: { linhas: ItemP
               <tr
                 key={`${i.itemtype}-${i.id}`}
                 onClick={() => onAbrir(i)}
+                title={detalhesOcultos(i, comSalaEstado, comCompra)}
                 className={`cursor-pointer ${marcado ? 'bg-vr-50/60 hover:bg-vr-50' : 'hover:bg-neutral-50'}`}
               >
                 {/* A célula toda marca a caixa; o clique não abre a ficha */}
@@ -520,40 +621,52 @@ function Tabela({ linhas, onAbrir, selecionados, onSelecionar }: { linhas: ItemP
                   <span className="flex min-w-0 items-center gap-2.5">
                     <IconeBem tipo={i.tipo} itemtype={i.itemtype} size={16} className="shrink-0 text-neutral-500" />
                     <span className="min-w-0">
-                      {/* O botão leva o teclado; o clique na linha toda faz o mesmo */}
+                      {/* O botão leva o teclado; o clique na linha toda faz o mesmo. Nome longo: cortado, inteiro no tooltip */}
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           onAbrir(i);
                         }}
-                        title={i.itemtype === 'Computer' ? 'Abrir a ficha' : 'Editar o patrimônio'}
+                        title={i.nome}
                         className="block max-w-full truncate rounded text-left font-semibold text-neutral-900 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500"
                       >
                         {i.nome}
                       </button>
-                      {i.tipo && <span className="block truncate text-xs text-neutral-500">{i.tipo}</span>}
+                      {i.tipo && (
+                        <span className="block truncate text-xs text-neutral-500" title={i.tipoOriginal ? `${i.tipo} (no GLPI: ${i.tipoOriginal})` : undefined}>
+                          {i.tipo}
+                        </span>
+                      )}
                     </span>
                   </span>
                 </td>
                 <td className={`${cel} truncate`}>
                   {i.patrimonio ? <span className="font-mono text-xs text-neutral-700">{i.patrimonio}</span> : <span className="text-xs font-semibold text-amber-700">sem</span>}
                 </td>
-                <td className={`${cel} truncate`}>
+                <td className={cel}>
                   <Responsavel i={i} />
                 </td>
-                <td className={`${cel} truncate text-neutral-600`}>
-                  <Sala i={i} />
+                {comSalaEstado && (
+                  <td className={`${cel} truncate text-neutral-600`}>
+                    <Sala i={i} />
+                  </td>
+                )}
+                {comSalaEstado && <td className={`${cel} truncate text-neutral-600`}>{i.estado ?? <span className="text-neutral-400">—</span>}</td>}
+                <td className={`${cel} whitespace-nowrap text-right tabular-nums text-neutral-800`}>
+                  {i.valor != null ? formatarMoeda(i.valor) : <span className="text-neutral-400">—</span>}
                 </td>
-                <td className={`${cel} truncate text-neutral-600`}>{i.estado ?? <span className="text-neutral-400">—</span>}</td>
-                <td className={`${cel} text-right tabular-nums text-neutral-800`}>{i.valor != null ? formatarMoeda(i.valor) : <span className="text-neutral-400">—</span>}</td>
-                <td className={`${cel} text-neutral-600`} title={i.notaFiscal ? `NF ${i.notaFiscal}` : undefined}>
-                  <span className="block tabular-nums">{i.dataCompra ? formatarData(i.dataCompra) : <span className="text-neutral-400">—</span>}</span>
-                  {i.notaFiscal && <span className="block truncate text-xs text-neutral-500">NF {i.notaFiscal}</span>}
-                </td>
-                <td className={`${cel} tabular-nums`}>
-                  <Garantia ate={i.garantiaAte} />
-                </td>
+                {comCompra && (
+                  <td className={`${cel} text-neutral-600`} title={i.notaFiscal ? `NF ${i.notaFiscal}` : undefined}>
+                    <span className="block tabular-nums">{i.dataCompra ? formatarData(i.dataCompra) : <span className="text-neutral-400">—</span>}</span>
+                    {i.notaFiscal && <span className="block truncate text-xs text-neutral-500">NF {i.notaFiscal}</span>}
+                  </td>
+                )}
+                {comCompra && (
+                  <td className={`${cel} tabular-nums`}>
+                    <Garantia ate={i.garantiaAte} />
+                  </td>
+                )}
               </tr>
             );
           })}
@@ -563,10 +676,60 @@ function Tabela({ linhas, onAbrir, selecionados, onSelecionar }: { linhas: ItemP
   );
 }
 
-/** Abaixo de lg a tabela vira cards. */
+/** Abaixo de md: a seleção para as etiquetas vira uma barra presa no rodapé, só com algo marcado. */
+function AcaoSelecaoMobile({
+  marcados,
+  imprimindo,
+  onLimpar,
+  onImprimir,
+}: {
+  marcados: number;
+  imprimindo: boolean;
+  onLimpar: () => void;
+  onImprimir: () => void;
+}) {
+  if (marcados === 0) return null;
+  return (
+    <div
+      role="region"
+      aria-label="Itens selecionados"
+      className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-2 border-t border-white/10 bg-neutral-900 px-3 pt-2 text-white shadow-[0_-4px_16px_rgb(0_0_0/0.15)] pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden"
+    >
+      <span className="min-w-0 flex-1 pl-1 text-sm font-semibold leading-tight tabular-nums">
+        {marcados} {marcados === 1 ? 'selecionado' : 'selecionados'}
+      </span>
+      <button
+        type="button"
+        onClick={onImprimir}
+        disabled={imprimindo}
+        className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg bg-vr-600 px-3 text-sm font-semibold hover:bg-vr-700 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+      >
+        {imprimindo ? (
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" aria-hidden="true" />
+        ) : (
+          <Printer size={16} aria-hidden="true" />
+        )}
+        Imprimir etiquetas
+      </button>
+      <button
+        type="button"
+        onClick={onLimpar}
+        aria-label="Limpar"
+        title="Limpar a seleção"
+        className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-sm font-medium text-white/80 hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+      >
+        <X size={18} aria-hidden="true" />
+        {/* No celular estreito só o X, para "N selecionados" caber inteiro */}
+        <span className="hidden sm:inline">Limpar</span>
+      </button>
+    </div>
+  );
+}
+
+/** Abaixo de md a tabela vira cards. */
 function Cartoes({ linhas, onAbrir, selecionados, onSelecionar }: { linhas: ItemPatrimonioTi[]; onAbrir: (i: ItemPatrimonioTi) => void } & PropsSelecao) {
   return (
-    <ul className="space-y-2 lg:hidden">
+    <ul className="space-y-2 md:hidden">
       {linhas.map((i) => {
         const marcado = selecionados.has(chaveDe(i));
         return (

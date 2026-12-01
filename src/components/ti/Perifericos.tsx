@@ -240,7 +240,7 @@ function MoverPeriferico({ p, onClose }: { p: PerifericoTi; onClose: () => void 
           <SeletorComputador id={`${ids}-pc`} valor={destino} onChange={setDestino} excluir={p.computador?.id} />
         </Campo>
         {mover.error && <ErrorAlert>{mensagemGlpi(mover.error, 'Erro ao mover')}</ErrorAlert>}
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <div className="acoes-modal flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button type="button" variant="secondary" onClick={onClose} disabled={mover.isPending}>
             Cancelar
           </Button>

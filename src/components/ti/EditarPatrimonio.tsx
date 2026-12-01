@@ -11,7 +11,19 @@ import { Modal } from '../Modal';
 import type { FichaEquipamentoTi, SlugItemTi } from '../../types/ti';
 import { BotaoEtiqueta, BotaoTermo } from './Documentos';
 import { chavesTi, formatarColeta, formatarMoeda, invalidarBens, retryTi, STALE_TI } from './comum';
-import { campo, diferencas, doAlvo, mensagemGlpi, type AlvoPatrimonio, type FormPatrimonio, type MudaForm } from './patrimonioForm';
+import { formatarDocumento, rotuloVinculo, soDigitos, VINCULOS } from './documento';
+import {
+  campo,
+  diferencas,
+  doAlvo,
+  errosResponsavel,
+  mensagemGlpi,
+  mensagemLeituraGlpi,
+  responsavelInvalido,
+  type AlvoPatrimonio,
+  type FormPatrimonio,
+  type MudaForm,
+} from './patrimonioForm';
 
 interface Props {
   alvo: AlvoPatrimonio;
@@ -20,30 +32,125 @@ interface Props {
   onSalvo?: (ficha?: FichaEquipamentoTi) => void;
 }
 
-export function Campo({ rotulo, children, dica, id }: { rotulo: string; children: ReactNode; dica?: string; id: string }) {
+export function Campo({ rotulo, children, dica, id, erro = false }: { rotulo: string; children: ReactNode; dica?: string; id: string; erro?: boolean }) {
   return (
     <div className="min-w-0">
       <label htmlFor={id} className="mb-1 block text-sm font-medium text-neutral-700">
         {rotulo}
       </label>
       {children}
-      {dica && <p className="mt-1 text-xs text-neutral-500">{dica}</p>}
+      {dica && <p className={`mt-1 text-xs ${erro ? 'text-red-700' : 'text-neutral-500'}`}>{dica}</p>}
     </div>
   );
 }
 
-/** Nome, desde e observação do responsável (guardado no portal). */
-export function BlocoResponsavel({ form, muda, dica }: { form: FormPatrimonio; muda: MudaForm; dica?: string }) {
+/** Nome, desde, vínculo, documento e observação do responsável (guardado no portal). */
+export function BlocoResponsavel({
+  form,
+  muda,
+  dica,
+  antes,
+  tentou,
+}: {
+  form: FormPatrimonio;
+  muda: MudaForm;
+  dica?: string;
+  /** O formulário como abriu: o vínculo que já estava não exige o nome de novo. */
+  antes: FormPatrimonio;
+  /** Depois de tentar salvar, o documento incompleto também aparece como erro. */
+  tentou: boolean;
+}) {
   const ids = useId();
+  const [saiuDoDocumento, setSaiuDoDocumento] = useState(false);
+  const erros = errosResponsavel(antes, form, tentou || saiuDoDocumento);
   return (
     <fieldset className="space-y-4">
       <legend className="mb-2 text-sm font-semibold text-neutral-900">Responsável</legend>
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_11rem]">
-        <Campo rotulo="Nome" id={`${ids}-resp`} dica={dica}>
-          <input id={`${ids}-resp`} value={form.responsavel} onChange={(e) => muda('responsavel', e.target.value)} maxLength={120} className={campo} />
+        <Campo rotulo="Nome" id={`${ids}-resp`} dica={erros.nome ?? dica} erro={!!erros.nome}>
+          <input
+            id={`${ids}-resp`}
+            value={form.responsavel}
+            onChange={(e) => muda('responsavel', e.target.value)}
+            maxLength={120}
+            aria-invalid={!!erros.nome}
+            className={`${campo} ${erros.nome ? 'border-red-400' : ''}`}
+          />
         </Campo>
         <Campo rotulo="Desde" id={`${ids}-desde`}>
           <input id={`${ids}-desde`} type="date" value={form.responsavelDesde} onChange={(e) => muda('responsavelDesde', e.target.value)} className={campo} />
+        </Campo>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
+        <Campo rotulo="Vínculo" id={`${ids}-vinculo`}>
+          <select
+            id={`${ids}-vinculo`}
+            value={form.responsavelVinculo}
+            onChange={(e) => muda('responsavelVinculo', e.target.value as FormPatrimonio['responsavelVinculo'])}
+            className={campo}
+          >
+            <option value="">Não informado</option>
+            {VINCULOS.map((v) => (
+              <option key={v} value={v}>
+                {rotuloVinculo[v]}
+              </option>
+            ))}
+          </select>
+        </Campo>
+        <Campo
+          rotulo="CPF/CNPJ"
+          id={`${ids}-doc`}
+          erro={!!erros.documento}
+          dica={
+            erros.documento ??
+            (form.alterandoDocumento && form.documentoAtual && !soDigitos(form.responsavelDocumento)
+              ? 'Vazio apaga o documento atual'
+              : undefined)
+          }
+        >
+          {form.alterandoDocumento ? (
+            <div className="flex gap-2">
+              <input
+                id={`${ids}-doc`}
+                inputMode="numeric"
+                autoComplete="off"
+                value={formatarDocumento(form.responsavelDocumento)}
+                onChange={(e) => muda('responsavelDocumento', soDigitos(e.target.value))}
+                onBlur={() => setSaiuDoDocumento(true)}
+                placeholder="CPF ou CNPJ"
+                aria-invalid={!!erros.documento}
+                className={`${campo} tabular-nums ${erros.documento ? 'border-red-400' : ''}`}
+              />
+              {form.documentoAtual && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    muda('responsavelDocumento', '');
+                    muda('alterandoDocumento', false);
+                    setSaiuDoDocumento(false);
+                  }}
+                  className="min-h-11 shrink-0 rounded-lg px-2 text-sm font-medium text-vr-700 hover:bg-vr-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500"
+                >
+                  Manter
+                </button>
+              )}
+            </div>
+          ) : (
+            // O atual vem mascarado do backend: só leitura, e nada é enviado até clicar em Alterar
+            <div className="flex min-h-11 items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 pl-3 pr-1">
+              <span id={`${ids}-doc`} className="min-w-0 flex-1 truncate font-mono text-sm text-neutral-700">
+                {form.documentoAtual}
+                {form.documentoTipo && <span className="ml-1.5 font-sans text-xs text-neutral-500">{form.documentoTipo}</span>}
+              </span>
+              <button
+                type="button"
+                onClick={() => muda('alterandoDocumento', true)}
+                className="min-h-9 shrink-0 rounded-md px-2.5 text-sm font-semibold text-vr-700 hover:bg-vr-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500"
+              >
+                Alterar
+              </button>
+            </div>
+          )}
         </Campo>
       </div>
       <Campo rotulo="Observação" id={`${ids}-obs`}>
@@ -145,6 +252,7 @@ export function EditarPatrimonio({ alvo, onClose, onSalvo }: Props) {
   const [inicial] = useState(() => doAlvo(alvo));
   const [form, setForm] = useState<FormPatrimonio>(inicial);
   const [verAlteracoes, setVerAlteracoes] = useState(false);
+  const [tentou, setTentou] = useState(false);
   const muda: MudaForm = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
   const estados = useQuery({
@@ -183,7 +291,8 @@ export function EditarPatrimonio({ alvo, onClose, onSalvo }: Props) {
       <form
         onSubmit={(ev) => {
           ev.preventDefault();
-          if (!nadaMudou) salvar.mutate();
+          setTentou(true);
+          if (!nadaMudou && !responsavelInvalido(inicial, form)) salvar.mutate();
         }}
         className="flex min-h-full flex-col"
       >
@@ -192,14 +301,14 @@ export function EditarPatrimonio({ alvo, onClose, onSalvo }: Props) {
           {alvo.tipo !== 'computador' && (
             <div className="flex flex-wrap gap-2">
               <BotaoEtiqueta tipo={alvo.tipo} id={alvo.id} nome={alvo.nome} />
-              <BotaoTermo tipo={alvo.tipo} id={alvo.id} nome={alvo.nome} temResponsavel={!!alvo.responsavel?.nome} />
+              <BotaoTermo tipo={alvo.tipo} id={alvo.id} nome={alvo.nome} responsavel={alvo.responsavel} />
             </div>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
             <Campo rotulo="Patrimônio" id={`${ids}-pat`}>
               <input id={`${ids}-pat`} value={form.patrimonio} onChange={(e) => muda('patrimonio', e.target.value)} maxLength={255} className={campo} placeholder="Ex.: 000143" />
             </Campo>
-            <Campo rotulo="Estado" id={`${ids}-estado`} dica={estados.error ? mensagemErro(estados.error, 'Erro ao carregar os estados') : undefined}>
+            <Campo rotulo="Estado" id={`${ids}-estado`} dica={estados.error ? mensagemLeituraGlpi(estados.error, 'Erro ao carregar os estados') : undefined} erro={!!estados.error}>
               <select id={`${ids}-estado`} value={form.estadoId} onChange={(e) => muda('estadoId', e.target.value)} className={campo} disabled={estados.isLoading}>
                 <option value="">{estados.isLoading ? 'Carregando...' : estadoSoNome ? `${estadoSoNome} (atual)` : 'Sem estado'}</option>
                 {estadoForaDaLista && <option value={form.estadoId}>{alvo.estado ?? `#${form.estadoId}`}</option>}
@@ -217,6 +326,8 @@ export function EditarPatrimonio({ alvo, onClose, onSalvo }: Props) {
           <BlocoResponsavel
             form={form}
             muda={muda}
+            antes={inicial}
+            tentou={tentou}
             dica={
               herdado
                 ? `Sem responsável próprio: vale o do PC (${herdado})`
@@ -281,7 +392,7 @@ function FornecedorCombobox({ id, valor, onChange }: { id: string; valor: string
     return () => clearTimeout(t);
   }, [valor]);
   const [aberto, setAberto] = useState(false);
-  const { data, isFetching } = useQuery({
+  const { data, isFetching, error } = useQuery({
     queryKey: chavesTi.fornecedores(busca),
     queryFn: () => tiApi.fornecedores(busca),
     enabled: aberto,
@@ -295,6 +406,7 @@ function FornecedorCombobox({ id, valor, onChange }: { id: string; valor: string
       onChange={onChange}
       opcoes={(data ?? []).map((f) => f.nome)}
       buscando={isFetching}
+      erro={error ? mensagemLeituraGlpi(error, 'Erro ao buscar os fornecedores') : undefined}
       aberto={aberto}
       onAberto={setAberto}
       placeholder="Digite para buscar no GLPI"
@@ -312,6 +424,7 @@ export function ComboboxCriavel({
   onChange,
   opcoes,
   buscando = false,
+  erro,
   aberto,
   onAberto,
   placeholder,
@@ -322,6 +435,8 @@ export function ComboboxCriavel({
   onChange: (v: string) => void;
   opcoes: string[];
   buscando?: boolean;
+  /** A lista não veio (403 do GLPI...): o texto digitado ainda vale. */
+  erro?: string;
   aberto: boolean;
   onAberto: (v: boolean) => void;
   placeholder?: string;
@@ -383,12 +498,17 @@ export function ComboboxCriavel({
         className={campo}
         placeholder={placeholder}
       />
-      {aberto && (lista.length > 0 || buscando) && (
+      {aberto && (lista.length > 0 || buscando || !!erro) && (
         <ul
           id={listaId}
           role="listbox"
           className="absolute z-10 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-neutral-200 bg-white py-1 shadow-card-hover"
         >
+          {erro && !buscando && (
+            <li role="presentation" className="px-3 py-2 text-sm text-red-700">
+              {erro}
+            </li>
+          )}
           {buscando && lista.length === 0 && <li className="px-3 py-2 text-sm text-neutral-500">Buscando...</li>}
           {lista.map((o, i) => (
             <li
@@ -419,6 +539,8 @@ const rotulosCampo: Record<string, string> = {
   responsavel: 'Responsável',
   responsavelDesde: 'Responsável desde',
   responsavelObservacao: 'Observação do responsável',
+  responsavelDocumento: 'Documento do responsável',
+  responsavelVinculo: 'Vínculo do responsável',
   'aquisicao.dataCompra': 'Data de compra',
   'aquisicao.fornecedor': 'Fornecedor',
   'aquisicao.notaFiscal': 'Nota fiscal',

@@ -196,7 +196,7 @@ export function AgenteVersaoBloco({ cliente }: { cliente: AgenteCliente }) {
               <span className="font-semibold tabular-nums">{v}</span>: {textoFalhas(falhas)}
             </p>
             {definir.error && <ErrorAlert>{mensagemErro(definir.error, 'Erro ao definir a versão alvo')}</ErrorAlert>}
-            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+            <div className="acoes-modal flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
               <Button variant="secondary" onClick={() => setConfirmarFalhas(false)}>
                 Cancelar
               </Button>

@@ -81,7 +81,7 @@ export default function TiEquipamentos() {
       {data && todos.length > 0 && (
         <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center">
           <div className="flex flex-col gap-2 sm:flex-row">
-            <div className="relative sm:w-72">
+            <div className="relative sm:w-72 xl:w-56">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" aria-hidden="true" />
               <input
                 type="search"
@@ -96,7 +96,7 @@ export default function TiEquipamentos() {
               value={sala ?? ''}
               onChange={(ev) => mudar('sala', ev.target.value || null)}
               aria-label="Filtrar por sala"
-              className="min-h-11 rounded-lg border border-neutral-300 bg-white px-3 text-sm md:min-h-9 focus:outline-none focus:ring-2 focus:ring-vr-500 sm:w-48"
+              className="min-h-11 rounded-lg border border-neutral-300 bg-white px-3 text-sm md:min-h-9 focus:outline-none focus:ring-2 focus:ring-vr-500 sm:w-48 xl:w-44"
             >
               <option value="">Todas as salas</option>
               {(salas.data ?? [])
@@ -110,7 +110,8 @@ export default function TiEquipamentos() {
               <option value={SEM_SALA}>Sem sala</option>
             </select>
           </div>
-          <div role="group" aria-label="Filtrar por status" className="flex flex-wrap gap-2">
+          {/* Em notebook (1280+) busca, sala e status cabem numa linha só */}
+          <div role="group" aria-label="Filtrar por status" className="flex flex-wrap gap-2 xl:flex-nowrap">
             {statusEmOrdem.map((s) => {
               const n = todos.filter((e) => e.status === s).length;
               const ativo = status === s;
@@ -120,7 +121,7 @@ export default function TiEquipamentos() {
                   type="button"
                   aria-pressed={ativo}
                   onClick={() => mudar('status', ativo ? null : s)}
-                  className={`inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm transition-colors md:min-h-9 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500 focus-visible:ring-offset-1 ${
+                  className={`inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm transition-colors md:min-h-9 xl:px-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500 focus-visible:ring-offset-1 ${
                     ativo ? 'border-neutral-800 bg-neutral-800 text-white' : `${tomChip[s]} hover:brightness-95`
                   } ${n === 0 && !ativo ? 'opacity-60' : ''}`}
                 >

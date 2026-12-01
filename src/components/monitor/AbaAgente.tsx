@@ -106,7 +106,7 @@ export function AbaAgente({ cliente }: Props) {
               <code className="text-xs bg-neutral-100 px-1 py-0.5 rounded">vr.properties</code> do cliente.
             </p>
             {gerarToken.error && <ErrorAlert>{mensagemErro(gerarToken.error, 'Erro ao gerar token')}</ErrorAlert>}
-            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+            <div className="acoes-modal flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
               <Button variant="secondary" onClick={() => setConfirmarToken(false)}>
                 Cancelar
               </Button>

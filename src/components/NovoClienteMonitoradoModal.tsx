@@ -64,7 +64,7 @@ export function NovoClienteMonitoradoModal({ onClose, onSuccess }: Props) {
 
         {erro && <ErrorAlert>{erro}</ErrorAlert>}
 
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+        <div className="acoes-modal flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancelar
           </Button>

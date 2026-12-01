@@ -95,7 +95,7 @@ export function EscolherTemplateModal({ planejamentoId, nomePlanejamento, temAti
 
         {aplicar.error && <ErrorAlert>{mensagemErro(aplicar.error, 'Não foi possível aplicar o template.')}</ErrorAlert>}
 
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+        <div className="acoes-modal flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose} disabled={aplicar.isPending}>
             Cancelar
           </Button>

@@ -46,7 +46,8 @@ import { BotaoEtiqueta, BotaoTermo } from './Documentos';
 import { EditarPatrimonio } from './EditarPatrimonio';
 import { alvoDaFicha } from './patrimonioForm';
 import { AbaPerifericos } from './Perifericos';
-import { BarraUso, Bolinha, Carregando, ErroTi, FaixaGlpiFora, IconeGrupo, UltimaColeta } from './Partes';
+import { BarraUso, Bolinha, Carregando, ErroTi, FaixaGlpiFora, IconeGrupo, NomeResponsavel, UltimaColeta } from './Partes';
+import { documentoTexto } from './documento';
 
 interface Props {
   /** O item da lista: o cabeçalho aparece na hora, enquanto a ficha carrega. */
@@ -90,13 +91,13 @@ function FichaModal({ resumo, onClose }: { resumo: EquipamentoTi; onClose: () =>
         role="dialog"
         aria-modal="true"
         aria-label={`Ficha de ${resumo.nome}`}
-        className="relative flex h-dvh w-full flex-col bg-white shadow-2xl motion-safe:animate-slide-up sm:h-[90vh] sm:max-w-[1100px] sm:rounded-2xl"
+        className="relative flex h-dvh w-full flex-col bg-white pt-safe shadow-2xl motion-safe:animate-slide-up sm:h-[90vh] sm:pt-0 sm:max-w-[1100px] sm:rounded-2xl"
       >
         <button
           type="button"
           onClick={onClose}
           aria-label="Fechar a ficha"
-          className="absolute right-2 top-2 z-10 flex h-11 w-11 items-center justify-center rounded-lg bg-white/90 text-neutral-400 hover:bg-neutral-50 hover:text-neutral-600 sm:right-3 sm:top-3"
+          className="absolute right-2 top-[calc(env(safe-area-inset-top)+0.5rem)] z-10 flex h-11 w-11 items-center justify-center rounded-lg bg-white/90 text-neutral-400 hover:bg-neutral-50 hover:text-neutral-600 sm:right-3 sm:top-3"
         >
           <X size={20} />
         </button>
@@ -272,7 +273,7 @@ function Cabecalho({ e, onEditar, documentos }: { e: EquipamentoTi; onEditar?: (
         {documentos && (
           <>
             <BotaoEtiqueta tipo="computador" id={e.id} nome={e.nome} />
-            <BotaoTermo tipo="computador" id={e.id} nome={e.nome} temResponsavel={!!e.responsavel?.nome} />
+            <BotaoTermo tipo="computador" id={e.id} nome={e.nome} responsavel={e.responsavel} />
           </>
         )}
       </div>
@@ -292,7 +293,9 @@ function MiniCard({ rotulo, children, title }: { rotulo: string; children: React
 function MiniCards({ e }: { e: EquipamentoTi }) {
   const pessoa = pessoaDe(e);
   const detalheResponsavel = e.responsavel
-    ? [e.responsavel.desde && `desde ${formatarData(e.responsavel.desde)}`, e.responsavel.observacao].filter(Boolean).join(' · ')
+    ? [documentoTexto(e.responsavel), e.responsavel.desde && `desde ${formatarData(e.responsavel.desde)}`, e.responsavel.observacao]
+        .filter(Boolean)
+        .join(' · ')
     : pessoa?.logado
       ? 'Sem responsável cadastrado: último usuário logado'
       : '';
@@ -305,7 +308,7 @@ function MiniCards({ e }: { e: EquipamentoTi }) {
               {pessoa.nome} <span className="text-xs">(logado)</span>
             </span>
           ) : (
-            pessoa.nome
+            <NomeResponsavel responsavel={e.responsavel} />
           )
         ) : (
           <span className="font-normal text-neutral-400">—</span>

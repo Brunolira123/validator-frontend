@@ -184,7 +184,7 @@ export function AtualizarAgentesModal({ clientes, versaoInicial, escopoInicial =
             </div>
           )}
 
-          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
+          <div className="acoes-modal flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
             <Button type="button" variant="secondary" onClick={onClose}>
               Cancelar
             </Button>
@@ -199,7 +199,7 @@ export function AtualizarAgentesModal({ clientes, versaoInicial, escopoInicial =
               <span className="font-semibold tabular-nums">{v}</span>: {textoFalhas(falhas)}
             </span>
           </p>
-          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+          <div className="acoes-modal flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
             <Button variant="secondary" onClick={() => setEtapa('form')}>
               Escolher outra
             </Button>
@@ -239,7 +239,7 @@ export function AtualizarAgentesModal({ clientes, versaoInicial, escopoInicial =
 
           {aplicar.error && <ErrorAlert>{mensagemErro(aplicar.error, 'Erro ao definir a versão alvo')}</ErrorAlert>}
 
-          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+          <div className="acoes-modal flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
             <Button variant="secondary" onClick={() => setEtapa('form')} disabled={aplicar.isPending}>
               Voltar
             </Button>

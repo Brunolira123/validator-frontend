@@ -7,4 +7,100 @@
     @apply bg-neutral-100 text-neutral-900 font-sans antialiased;
     -webkit-tap-highlight-color: transparent;
   }
+
+  /*
+   * Barra de rolagem fina em todo o portal (tabelas, modais, mapa, menu): some até o mouse passar pela área que rola,
+   * na cor neutra do tema. Chrome 121+, Edge e Firefox usam scrollbar-width/scrollbar-color; o Safari, o ::-webkit-*.
+   * A página em si (html) mostra a barra fina sempre, para ninguém perder a noção de onde está.
+   */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  *:hover,
+  *:focus-within,
+  html {
+    scrollbar-color: rgb(163 163 163 / 0.7) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    background-color: transparent;
+  }
+  *:hover::-webkit-scrollbar-thumb,
+  *:focus-within::-webkit-scrollbar-thumb,
+  html::-webkit-scrollbar-thumb {
+    background-color: rgb(163 163 163 / 0.7);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(115 115 115 / 0.8);
+  }
+}
+
+@layer utilities {
+  /* Fundo escuro (menu lateral): o mesmo comportamento, com o polegar claro */
+  .rolagem-escura:hover,
+  .rolagem-escura:focus-within {
+    scrollbar-color: rgb(255 255 255 / 0.22) transparent;
+  }
+  .rolagem-escura:hover::-webkit-scrollbar-thumb,
+  .rolagem-escura:focus-within::-webkit-scrollbar-thumb {
+    background-color: rgb(255 255 255 / 0.22);
+  }
+
+  /* Áreas seguras do iPhone (notch e barra de gestos); valem com viewport-fit=cover no index.html */
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/*
+ * Modal no mobile (tela cheia): a linha de botões (acoes-modal) fica presa embaixo, acima da barra de gestos, e o
+ * formulário estica para ela ir ao fim da tela mesmo com pouco conteúdo. O fundo branco e a linha de cima passam da
+ * largura do elemento com box-shadow + clip-path, sem mexer no layout (o padding de cada modal varia).
+ */
+@media (max-width: 639.98px) {
+  .corpo-modal {
+    display: flex;
+    flex-direction: column;
+  }
+  .corpo-modal > * {
+    flex-shrink: 0;
+  }
+  .corpo-modal > :has(.acoes-modal),
+  .corpo-modal :has(> .acoes-modal) {
+    display: flex;
+    flex-direction: column;
+    flex-grow: 1;
+  }
+  /* A linha de ações já tem o respiro de baixo (com a safe-area) */
+  .corpo-modal :has(> .acoes-modal) {
+    padding-bottom: 0 !important;
+  }
+  .corpo-modal .acoes-modal {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    margin-top: auto !important; /* vence o space-y-* do formulário */
+    border-top-width: 0;
+    padding-top: 0.75rem;
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    background-color: #fff;
+    box-shadow:
+      0 0 0 100vmax #fff,
+      0 -1px 0 100vmax rgb(229 229 229);
+    clip-path: inset(-1px -100vmax 0 -100vmax);
+  }
 }

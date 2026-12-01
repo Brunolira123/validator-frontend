@@ -4,8 +4,9 @@ import { FilePen, Loader2, QrCode } from 'lucide-react';
 import { tiApi } from '../../api/ti';
 import { mensagemErroBlob } from '../../api/projetos';
 import { toast } from '../../stores/toastStore';
-import type { SlugItemTi } from '../../types/ti';
+import type { ResponsavelTi, SlugItemTi } from '../../types/ti';
 import { baixarArquivo, chavesTi, hojeIso, slugArquivo } from './comum';
+import { motivoSemTermo } from './documento';
 
 const botao =
   'inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-neutral-100 px-3 text-sm font-semibold text-neutral-800 hover:bg-neutral-200 md:min-h-8 focus:outline-none focus-visible:ring-2 focus-visible:ring-vr-500 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-neutral-100';
@@ -49,10 +50,11 @@ export function BotaoEtiqueta({ tipo, id, nome }: Item) {
 }
 
 /**
- * Termo de responsabilidade em PDF. Sem responsável o backend responde 400: o botão já fica desabilitado, com a
- * explicação no tooltip (no span, porque botão desabilitado não recebe o mouse) e no texto para leitor de tela.
+ * Termo de responsabilidade em PDF. Sem responsável ou sem o vínculo dele o backend responde 400: o botão já fica
+ * desabilitado, com a explicação no tooltip (no span, porque botão desabilitado não recebe o mouse) e no texto para
+ * leitor de tela. Outro 400 do backend vira toast com a mensagem dele.
  */
-export function BotaoTermo({ tipo, id, nome, temResponsavel }: Item & { temResponsavel: boolean }) {
+export function BotaoTermo({ tipo, id, nome, responsavel }: Item & { responsavel: ResponsavelTi | null }) {
   const queryClient = useQueryClient();
   const { gerando, baixar } = usePdf(
     () => tiApi.termoPdf(tipo, id),
@@ -67,10 +69,10 @@ export function BotaoTermo({ tipo, id, nome, temResponsavel }: Item & { temRespo
       }
     },
   );
-  const motivo = temResponsavel ? undefined : 'Defina o responsável primeiro';
+  const motivo = motivoSemTermo(responsavel) ?? undefined;
   return (
     <span title={motivo} className="inline-flex">
-      <button type="button" onClick={baixar} disabled={gerando || !temResponsavel} className={botao}>
+      <button type="button" onClick={baixar} disabled={gerando || !!motivo} className={botao}>
         {gerando ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <FilePen size={14} aria-hidden="true" />}
         Termo de responsabilidade
         {motivo && <span className="sr-only">: {motivo}</span>}

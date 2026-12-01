@@ -44,7 +44,7 @@ export function Drawer({ open, onClose, title, children }: Props) {
         aria-label={title}
         className="relative bg-white w-full sm:max-w-lg h-full overflow-y-auto shadow-2xl motion-safe:animate-slide-in-right"
       >
-        <div className="sticky top-0 z-10 bg-white border-b border-neutral-200 pl-4 pr-2 py-1 sm:pl-6 sm:pr-4 sm:py-3 flex items-center justify-between gap-2">
+        <div className="sticky top-0 z-10 bg-white border-b border-neutral-200 pl-4 pr-2 py-1 pt-[max(0.25rem,env(safe-area-inset-top))] sm:pl-6 sm:pr-4 sm:py-3 flex items-center justify-between gap-2">
           <h2 className="text-lg font-bold text-neutral-900 truncate">{title}</h2>
           <button
             type="button"
@@ -55,7 +55,7 @@ export function Drawer({ open, onClose, title, children }: Props) {
             <X size={20} />
           </button>
         </div>
-        <div className="p-4 sm:p-6">{children}</div>
+        <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">{children}</div>
       </div>
     </div>
   );

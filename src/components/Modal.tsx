@@ -14,7 +14,10 @@ const sizes = {
   '4xl': 'sm:max-w-4xl',
 };
 
-/** Tela cheia no mobile, card centralizado a partir de `sm`. */
+/**
+ * Tela cheia no mobile, card centralizado a partir de `sm`. A linha de botões de quem usa leva a classe `acoes-modal`
+ * para ficar presa no rodapé no mobile.
+ */
 export function Modal({ title, onClose, size = 'lg', children }: Props) {
   const onCloseRef = useRef(onClose);
   useEffect(() => {
@@ -46,7 +49,8 @@ export function Modal({ title, onClose, size = 'lg', children }: Props) {
         aria-label={title}
         className={`relative bg-white w-full h-dvh sm:h-auto sm:max-h-[90vh] sm:rounded-2xl shadow-2xl flex flex-col motion-safe:animate-slide-up ${sizes[size]}`}
       >
-        <div className="flex items-center justify-between gap-2 pl-4 pr-2 py-1 sm:pl-6 sm:pr-4 sm:py-3 border-b border-neutral-200">
+        {/* No mobile o modal é tela cheia: o cabeçalho desce abaixo do notch */}
+        <div className="flex items-center justify-between gap-2 pl-4 pr-2 py-1 pt-[max(0.25rem,env(safe-area-inset-top))] sm:pl-6 sm:pr-4 sm:py-3 border-b border-neutral-200">
           <h2 className="text-lg font-bold text-neutral-900">{title}</h2>
           <button
             type="button"
@@ -57,7 +61,8 @@ export function Modal({ title, onClose, size = 'lg', children }: Props) {
             <X size={20} />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto">{children}</div>
+        {/* corpo-modal + acoes-modal (index.css): no mobile os botões de ação ficam presos embaixo */}
+        <div className="corpo-modal flex-1 overflow-y-auto overscroll-contain">{children}</div>
       </div>
     </div>
   );

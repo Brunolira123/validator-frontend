@@ -72,7 +72,7 @@ export function TokenAgenteModal({ resultado, onClose, troca = false, titulo }: 
           (ou <code className="text-xs bg-neutral-100 px-1 py-0.5 rounded">restart</code>, se já estava rodando).
         </p>
 
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+        <div className="acoes-modal flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose}>
             Fechar
           </Button>
