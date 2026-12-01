@@ -42,9 +42,8 @@ const t = (s: string) => (s.trim() === '' ? null : s.trim());
 const emailValido = (s: string) => !s.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
 
 /**
- * Cadastro do colaborador (POST novo, PUT substitui tudo). O documento volta sempre mascarado: no PUT ele só vai se for
- * digitado de novo, e o backend 1.14.0 apaga o documento que não vem. Por isso, quem tem documento precisa digitá-lo
- * para salvar (ou apagá-lo de propósito).
+ * Cadastro do colaborador (POST novo, PUT parcial desde a 1.14.1). O documento volta sempre mascarado: fica só leitura
+ * com "Alterar", e o PUT só o leva se ele for alterado (null se for apagado). Ausente, o backend mantém o atual.
  */
 export function FormColaborador({ colaborador, nomeInicial, onClose, onSalvo }: Props) {
   const ids = useId();
@@ -73,9 +72,7 @@ export function FormColaborador({ colaborador, nomeInicial, onClose, onSalvo }: 
   const faltaNome = !t(f.nome);
   const erroEmail = emailValido(f.email) ? null : 'E-mail inválido';
   const erroDoc = f.alterandoDocumento ? erroDocumento(f.documento, tentou || saiuDoDocumento) : null;
-  // Editando, com documento e sem mexer nele: o PUT o apagaria (ver acima)
-  const documentoPendente = !!c && temDocumento && !f.alterandoDocumento;
-  const invalido = faltaNome || !!erroEmail || !!erroDocumento(f.documento, true) || documentoPendente;
+  const invalido = faltaNome || !!erroEmail || (f.alterandoDocumento && !!erroDocumento(f.documento, true));
 
   const salvar = useMutation({
     mutationFn: () => {
@@ -88,12 +85,13 @@ export function FormColaborador({ colaborador, nomeInicial, onClose, onSalvo }: 
         whatsapp: t(f.whatsapp),
         ramal: t(f.ramal),
         vinculo: f.vinculo || null,
-        documento: soDigitos(f.documento) || null,
         inicio: f.inicio || null,
         observacao: t(f.observacao),
       };
-      // O PUT substitui tudo: o ativo vai como está (desligar é outro fluxo)
-      return c ? tiApi.atualizarColaborador(c.id, { ...corpo, ativo: c.ativo }) : tiApi.criarColaborador(corpo);
+      const documento = soDigitos(f.documento) || null;
+      if (!c) return tiApi.criarColaborador({ ...corpo, documento });
+      // PUT parcial: o documento só vai se foi alterado (null apaga); o ativo não vai (desligar é outro fluxo)
+      return tiApi.atualizarColaborador(c.id, f.alterandoDocumento ? { ...corpo, documento } : corpo);
     },
     onSuccess: (salvo) => {
       // Departamento e vínculo mudam o que as telas de bens mostram
@@ -197,15 +195,8 @@ export function FormColaborador({ colaborador, nomeInicial, onClose, onSalvo }: 
           <Campo
             rotulo="CPF/CNPJ"
             id={`${ids}-doc`}
-            erro={!!erroDoc || (tentou && documentoPendente)}
-            dica={
-              erroDoc ??
-              (documentoPendente
-                ? 'Para salvar, digite o documento de novo (ou apague): ele só volta mascarado e o cadastro é gravado inteiro'
-                : f.alterandoDocumento && temDocumento && !soDigitos(f.documento)
-                  ? 'Vazio apaga o documento atual'
-                  : undefined)
-            }
+            erro={!!erroDoc}
+            dica={erroDoc ?? (f.alterandoDocumento && temDocumento && !soDigitos(f.documento) ? 'Vazio apaga o documento atual' : undefined)}
           >
             {f.alterandoDocumento ? (
               <div className="flex gap-2 sm:max-w-sm">
@@ -236,9 +227,7 @@ export function FormColaborador({ colaborador, nomeInicial, onClose, onSalvo }: 
               </div>
             ) : (
               <div
-                className={`flex min-h-11 items-center gap-2 rounded-lg border bg-neutral-50 pl-3 pr-1 sm:max-w-sm ${
-                  tentou ? 'border-red-400' : 'border-neutral-200'
-                }`}
+                className="flex min-h-11 items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 pl-3 pr-1 sm:max-w-sm"
               >
                 <span id={`${ids}-doc`} className="min-w-0 flex-1 truncate font-mono text-sm text-neutral-700">
                   {c?.documento}

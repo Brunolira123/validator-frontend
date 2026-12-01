@@ -205,8 +205,8 @@ export const tiApi = {
     return data;
   },
 
-  // Substitui o cadastro inteiro. ativo=false com itens: 409 (use o desligamento)
-  atualizarColaborador: async (id: number, corpo: ColaboradorRequest): Promise<ColaboradorTi> => {
+  // PUT parcial (1.14.1): ausente não muda, null apaga. ativo=false com itens: 409 (use o desligamento)
+  atualizarColaborador: async (id: number, corpo: Partial<ColaboradorRequest>): Promise<ColaboradorTi> => {
     const { data } = await api.put<ColaboradorTi>(`/ti/colaboradores/${id}`, corpo);
     return data;
   },
@@ -225,6 +225,12 @@ export const tiApi = {
   // Um termo com todos os itens do colaborador. 400 sem vínculo ou sem itens
   termoColaboradorPdf: async (id: number): Promise<Blob> => {
     const { data } = await api.get<Blob>(`/ti/colaboradores/${id}/termo.pdf`, { responseType: 'blob' });
+    return data;
+  },
+
+  // O PDF guardado de um termo já gerado (1.14.1). 404 nos gerados antes (arquivado: false)
+  termoArquivadoPdf: async (id: number): Promise<Blob> => {
+    const { data } = await api.get<Blob>(`/ti/termos/${id}.pdf`, { responseType: 'blob' });
     return data;
   },
 };

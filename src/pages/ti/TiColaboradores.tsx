@@ -411,13 +411,14 @@ function DetalheColaborador({
     };
   }, [telaCheia]);
 
-  const termo = async (chave: string, gerar: () => Promise<Blob>, nome: string) => {
+  /** novo=false: só baixa o arquivo guardado (não entra no histórico). */
+  const termo = async (chave: string, gerar: () => Promise<Blob>, nome: string, novo = true) => {
     setGerando(chave);
     try {
       baixarArquivo(await gerar(), nome);
-      queryClient.invalidateQueries({ queryKey: chavesTi.colaborador(id) });
+      if (novo) queryClient.invalidateQueries({ queryKey: chavesTi.colaborador(id) });
     } catch (e) {
-      toast(await mensagemErroBlob(e, 'Erro ao gerar o termo'), 'erro');
+      toast(await mensagemErroBlob(e, novo ? 'Erro ao gerar o termo' : 'Erro ao baixar o termo'), 'erro');
     } finally {
       setGerando(null);
     }
@@ -573,27 +574,54 @@ function DetalheColaborador({
                       {t.itens.length} {t.itens.length === 1 ? 'item' : 'itens'} · gerado em {formatarData(t.geradoEm.slice(0, 10))} por{' '}
                       {t.geradoPorNome ?? t.geradoPor}
                     </span>
+                    {!t.arquivado && (
+                      <span className="block text-xs text-amber-800">
+                        sem arquivo (gerado antes da 1.14.1)
+                        {podeRefazer && c.ativo && <span className="text-neutral-500"> · gerar de novo sai com os itens de hoje</span>}
+                      </span>
+                    )}
                   </span>
-                  {/* O portal não guarda o PDF: o botão gera de novo, com os itens de hoje */}
-                  {podeRefazer && c.ativo && (
+                  {t.arquivado ? (
+                    // 1.14.1 em diante: o arquivo guardado, byte a byte
                     <button
                       type="button"
                       disabled={gerando !== null}
-                      title="Gera o PDF de novo, com os itens de hoje (o portal não guarda o PDF antigo)"
+                      title="Baixa o PDF guardado, como foi gerado"
                       onClick={() =>
-                        t.escopo === 'COLABORADOR'
-                          ? termo(chave, () => tiApi.termoColaboradorPdf(c.id), `termo-${slugArquivo(c.nome)}-${hojeIso()}.pdf`)
-                          : termo(
-                              chave,
-                              () => tiApi.termoPdf(slugDe[unico!.itemtype], unico!.id!),
-                              `termo-${slugArquivo(unico!.nome ?? 'item')}-${hojeIso()}.pdf`,
-                            )
+                        termo(
+                          chave,
+                          () => tiApi.termoArquivadoPdf(t.id),
+                          `termo-${slugArquivo(t.escopo === 'COLABORADOR' ? c.nome : (unico?.nome ?? 'item'))}-${t.geradoEm.slice(0, 10)}.pdf`,
+                          false,
+                        )
                       }
                       className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg border border-neutral-300 bg-white px-3 text-sm font-semibold text-neutral-800 hover:bg-neutral-50 disabled:opacity-50 md:min-h-9"
                     >
                       {gerando === chave && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
                       PDF
                     </button>
+                  ) : (
+                    podeRefazer &&
+                    c.ativo && (
+                      <button
+                        type="button"
+                        disabled={gerando !== null}
+                        title="Sai com os itens de hoje, não com os do termo original"
+                        onClick={() =>
+                          t.escopo === 'COLABORADOR'
+                            ? termo(chave, () => tiApi.termoColaboradorPdf(c.id), `termo-${slugArquivo(c.nome)}-${hojeIso()}.pdf`)
+                            : termo(
+                                chave,
+                                () => tiApi.termoPdf(slugDe[unico!.itemtype], unico!.id!),
+                                `termo-${slugArquivo(unico!.nome ?? 'item')}-${hojeIso()}.pdf`,
+                              )
+                        }
+                        className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg border border-neutral-300 bg-white px-3 text-sm font-semibold text-neutral-800 hover:bg-neutral-50 disabled:opacity-50 md:min-h-9"
+                      >
+                        {gerando === chave && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
+                        Gerar de novo
+                      </button>
+                    )
                   )}
                 </li>
               );

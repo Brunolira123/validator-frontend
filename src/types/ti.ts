@@ -420,6 +420,8 @@ export interface TermoGeradoTi {
   geradoEm: string;
   geradoPor: string;
   geradoPorNome: string | null;
+  /** 1.14.1: o PDF ficou guardado (GET /ti/termos/{id}.pdf). False nos gerados antes; ausente conta como false. */
+  arquivado?: boolean;
   itens: { itemtype: ItemtypeTi; id: number | null; tipo: string | null; nome: string | null; patrimonio: string | null; valor: number | null }[];
 }
 
@@ -466,7 +468,7 @@ export interface FiltroColaboradoresTi {
   incluirDesligados?: boolean;
 }
 
-/** POST e PUT (o PUT substitui o cadastro inteiro: ausente fica vazio). */
+/** POST e PUT. O PUT (1.14.1) é parcial: campo ausente não muda, null apaga. */
 export interface ColaboradorRequest {
   nome: string;
   cargo?: string | null;
@@ -476,7 +478,7 @@ export interface ColaboradorRequest {
   whatsapp?: string | null;
   ramal?: string | null;
   vinculo?: VinculoTi | null;
-  /** CPF ou CNPJ só com os dígitos. Ausente no PUT apaga: mande o novo, ou omita só se não houver documento. */
+  /** CPF ou CNPJ só com os dígitos. No PUT: ausente mantém o atual, null apaga. */
   documento?: string | null;
   inicio?: string | null;
   ativo?: boolean | null;
